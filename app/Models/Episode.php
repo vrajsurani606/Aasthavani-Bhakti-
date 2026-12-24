@@ -10,6 +10,7 @@ class Episode extends Model
 {
     protected $fillable = [
         'series_id',
+        'media_type',
         'season_id',
         'episode_number',
         'title',

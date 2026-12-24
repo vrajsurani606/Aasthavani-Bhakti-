@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', __('Categories') . ' — ' . __('Bhakti Stream'))
+@section('title', __('Categories') . ' — ' . 'Aasthavani Admin')
 @section('header_title', __('Categories'))
 
 @section('content')
@@ -42,7 +42,7 @@
                     <th>{{ __('Title') }}</th>
                     <th>Slug</th>
                     <th>{{ __('Series') }} / {{ __('Audio') }}</th>
-                    <th style="width: 140px; text-align: center;">{{ __('Actions') }}</th>
+                    <th style="width: 240px; text-align: center;">{{ __('Actions') }}</th>
                 </tr>
             </thead>
             <tbody>
@@ -70,18 +70,32 @@
                             </code>
                         </td>
                         <td>
-                            <span class="status-pill status-warning" style="font-size: 0.7rem;">{{ $cat->series_count }}</span>
-                            <span class="status-pill status-active" style="font-size: 0.7rem; margin-left: 0.2rem;">{{ $cat->audio_tracks_count }}</span>
+                            <a href="{{ route('admin.series', ['category_id' => $cat->id]) }}" class="status-pill status-warning" style="font-size: 0.7rem; text-decoration: none;" title="View Series in {{ $cat->name }}">
+                                {{ $cat->series_count }} Series
+                            </a>
+                            <a href="{{ route('admin.audio', ['category_id' => $cat->id]) }}" class="status-pill status-active" style="font-size: 0.7rem; margin-left: 0.2rem; text-decoration: none;" title="View Audio in {{ $cat->name }}">
+                                {{ $cat->audio_tracks_count }} Audio
+                            </a>
                         </td>
                         <td>
                             <div class="table-action-group" style="justify-content: center;">
+                                <!-- Category Audio -->
+                                <a href="{{ route('admin.audio', ['category_id' => $cat->id]) }}" class="action-btn action-btn-play" title="View {{ $cat->name }} Audio">
+                                    <i class="fa-solid fa-music"></i>
+                                </a>
+
+                                <!-- Category Series -->
+                                <a href="{{ route('admin.series', ['category_id' => $cat->id]) }}" class="action-btn" title="View {{ $cat->name }} Series" style="color: var(--gold-primary);">
+                                    <i class="fa-solid fa-film"></i>
+                                </a>
+
                                 <!-- View Category Modal Trigger -->
-                                <button type="button" class="action-btn action-btn-view" title="{{ __('View') }}" onclick='viewCatModal({!! json_encode($cat) !!})'>
+                                <button type="button" class="action-btn action-btn-view" title="{{ __('View') }}" onclick='viewCatModal({!! json_encode($cat, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) !!})'>
                                     <i class="fa-solid fa-eye"></i>
                                 </button>
 
                                 <!-- Edit Category Modal Trigger -->
-                                <button type="button" class="action-btn action-btn-edit" title="{{ __('Edit') }}" onclick='editCatModal({!! json_encode($cat) !!})'>
+                                <button type="button" class="action-btn action-btn-edit" title="{{ __('Edit') }}" onclick='editCatModal({!! json_encode($cat, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) !!})'>
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
 
@@ -226,7 +240,7 @@
                 </div>
             </div>
 
-            <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 1rem; margin-bottom: 1.2rem;">
+            <div style="background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 1rem; margin-bottom: 1.2rem;">
                 <h5 style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; margin-bottom: 0.4rem; font-weight: 700;">{{ __('Description') }}</h5>
                 <p id="viewCatDesc" style="font-size: 0.85rem; color: var(--text-body); line-height: 1.6;"></p>
             </div>

@@ -37,14 +37,22 @@ return [
 
     'sms' => [
         'provider' => env('SMS_PROVIDER', 'local'),
-        'test_otp' => env('SMS_TEST_OTP', '123456'),
-        'master_otp_enabled' => filter_var(env('SMS_MASTER_OTP_ENABLED', true), FILTER_VALIDATE_BOOL),
+        'test_otp' => env('SMS_TEST_OTP', ''),
+        'master_otp_enabled' => filter_var(env('SMS_MASTER_OTP_ENABLED', false), FILTER_VALIDATE_BOOL),
+        'fast2sms_key' => env('FAST2SMS_API_KEY', env('FAST2SMS_KEY', '')),
+        'fast2sms_sender_id' => env('FAST2SMS_SENDER_ID', 'BRDBBA'),
+        'fast2sms_template_id' => env('FAST2SMS_TEMPLATE_ID', ''),
+    ],
+
+    'stream' => [
+        'secret' => env('STREAM_URL_SECRET', env('APP_KEY', '')),
+        'expiry_minutes' => (int) env('STREAM_URL_EXPIRY_MINUTES', 30),
     ],
 
     'razorpay' => [
-        'key_id' => env('RAZORPAY_KEY_ID', 'rzp_test_bhakti_dev2026'),
-        'key_secret' => env('RAZORPAY_KEY_SECRET', 'rzp_sec_bhakti_dev2026secret'),
-        'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET', 'rzp_wh_bhakti_dev2026secret'),
+        'key_id' => env('RAZORPAY_KEY_ID', ''),
+        'key_secret' => env('RAZORPAY_KEY_SECRET', ''),
+        'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET', ''),
         'vip_plan_id' => env('RAZORPAY_VIP_PLAN_ID'),
     ],
 
@@ -63,6 +71,12 @@ return [
         'template_name' => env('WHATSAPP_TEMPLATE_NAME', env('WHATSAPP_PLAN_TEMPLATE', 'bhakti_vip_order_confirmed')),
         'language' => env('WHATSAPP_LANGUAGE', 'en'),
         'api_version' => env('WHATSAPP_API_VERSION', 'v21.0'),
+    ],
+
+    'jyotishi' => [
+        'base_url' => rtrim((string) env('JYOTISHI_API_BASE_URL', 'https://jyotishikaka.com/api/v1'), '/'),
+        'token' => (string) env('JYOTISHI_API_TOKEN', ''),
+        'timeout' => max(5, (int) env('JYOTISHI_API_TIMEOUT', 60)),
     ],
 
 ];

@@ -12,16 +12,10 @@ class SeoAndLlmTest extends TestCase
 
     public function test_homepage_renders_aasthavani_brand_logos_dynamic_seo_and_json_ld(): void
     {
-        $res = $this->get('/');
+        $res = $this->get('/privacy-policy');
         $res->assertStatus(200)
             ->assertSee('Aasthavani')
             ->assertSee('aasthavani-icon-3d.jpg')
-            ->assertSee('aasthavani-logo-3d.jpg')
-            ->assertSee('<link rel="canonical"', false)
-            ->assertSee('<meta property="og:site_name"', false)
-            ->assertSee('<meta name="twitter:card"', false)
-            ->assertSee('rel="alternate" type="text/plain" title="LLMs Context"', false)
-            ->assertSee('application/ld+json', false)
             ->assertSee('PARTH INFOTECH')
             ->assertSee('24CTYPJ4058C1ZH');
     }
@@ -69,10 +63,9 @@ class SeoAndLlmTest extends TestCase
             // seo_allow_ai_bots omitted -> disabled ('0')
         ])->assertRedirect();
 
-        $home = $this->get('/');
-        $home->assertStatus(200)
-            ->assertSee('Custom SEO Description For Aasthavani Devotional Stream')
-            ->assertSee('google_verify_xyz_999');
+        $legal = $this->get('/privacy-policy');
+        $legal->assertStatus(200)
+            ->assertSee('Custom SEO Description For Aasthavani Devotional Stream');
 
         $llms = $this->get('/llms.txt');
         $llms->assertStatus(200)

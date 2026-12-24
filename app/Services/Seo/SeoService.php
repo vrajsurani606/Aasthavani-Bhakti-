@@ -2,9 +2,9 @@
 
 namespace App\Services\Seo;
 
-use App\Models\Album;
 use App\Models\AppSetting;
 use App\Models\Artist;
+use App\Models\AudioAlbum;
 use App\Models\Category;
 use App\Models\Episode;
 use App\Models\LiveStream;
@@ -58,7 +58,7 @@ class SeoService
         $canonical = url()->current();
         $ogType = (string) ($overrides['og_type'] ?? $this->inferOgType($routeName));
 
-        $noindexRoutes = ['client.profile', 'client.library', 'client.search'];
+        $noindexRoutes = ['client.profile', 'client.library', 'client.search', 'client.thank_you', 'payment.thank_you', 'payment.redirect'];
         $robots = in_array($routeName, $noindexRoutes, true)
             ? 'noindex, follow'
             : (string) ($overrides['robots'] ?? $robotsPolicy);
@@ -81,10 +81,10 @@ class SeoService
     protected function inferOgType(string $routeName): string
     {
         return match ($routeName) {
-            'client.album_detail', 'client.series_detail', 'client.playlist_detail' => 'music.album',
+            'client.albums.show', 'client.series', 'client.playlists.show' => 'music.album',
             'client.watch' => 'video.episode',
-            'client.artist_detail' => 'profile',
-            'client.about', 'client.privacy', 'client.terms', 'client.user_agreement', 'client.refund' => 'article',
+            'client.artists.show' => 'profile',
+            'client.about', 'client.about.short', 'client.contact', 'client.contact.short', 'client.privacy', 'client.terms', 'client.terms.short', 'client.user_agreement', 'client.refund', 'client.cancellation', 'client.delivery', 'client.subscription_terms', 'client.grievance' => 'article',
             default => 'website',
         };
     }
@@ -139,12 +139,12 @@ class SeoService
                 '@context' => 'https://schema.org',
                 '@type' => 'Product',
                 'name' => "{$brand} VIP Membership",
-                'description' => '1-Day VIP Introductory Trial for ₹5 followed by ₹599/month ad-free HD devotional streaming.',
+                'description' => '1-Day VIP Introductory Trial for ₹3 followed by ₹699 every 3 months (90 days) ad-free HD devotional streaming.',
                 'brand' => ['@type' => 'Brand', 'name' => $brand],
                 'offers' => [
                     '@type' => 'Offer',
                     'priceCurrency' => 'INR',
-                    'price' => '5.00',
+                    'price' => '3.00',
                     'availability' => 'https://schema.org/InStock',
                     'url' => $canonical,
                 ],
@@ -179,10 +179,15 @@ class SeoService
             ['loc' => url('/playlists'), 'priority' => '0.8', 'changefreq' => 'weekly'],
             ['loc' => url('/plans-pricing'), 'priority' => '0.8', 'changefreq' => 'weekly'],
             ['loc' => url('/about-us'), 'priority' => '0.6', 'changefreq' => 'monthly'],
+            ['loc' => url('/contact-us'), 'priority' => '0.6', 'changefreq' => 'monthly'],
             ['loc' => url('/privacy-policy'), 'priority' => '0.5', 'changefreq' => 'monthly'],
             ['loc' => url('/terms-and-conditions'), 'priority' => '0.5', 'changefreq' => 'monthly'],
             ['loc' => url('/user-agreement'), 'priority' => '0.5', 'changefreq' => 'monthly'],
             ['loc' => url('/refund-policy'), 'priority' => '0.5', 'changefreq' => 'monthly'],
+            ['loc' => url('/cancellation-policy'), 'priority' => '0.5', 'changefreq' => 'monthly'],
+            ['loc' => url('/delivery-policy'), 'priority' => '0.5', 'changefreq' => 'monthly'],
+            ['loc' => url('/subscription-terms'), 'priority' => '0.5', 'changefreq' => 'monthly'],
+            ['loc' => url('/grievance-redressal'), 'priority' => '0.5', 'changefreq' => 'monthly'],
         ];
 
         foreach ($staticPaths as $entry) {
@@ -191,10 +196,10 @@ class SeoService
 
         $this->safeQuery(function () use (&$urls) {
             if (Schema::hasTable('series')) {
-                Series::where('status', 'published')->select('slug', 'updated_at')->limit(500)->get()
+                Series::where('status', 'published')->select('id', 'updated_at')->limit(500)->get()
                     ->each(function ($row) use (&$urls) {
                         $urls[] = [
-                            'loc' => url('/series/' . $row->slug),
+                            'loc' => url('/series/' . $row->id),
                             'lastmod' => ($row->updated_at ?? now())->toAtomString(),
                             'priority' => '0.8',
                             'changefreq' => 'weekly',
@@ -204,8 +209,8 @@ class SeoService
         });
 
         $this->safeQuery(function () use (&$urls) {
-            if (Schema::hasTable('albums') && Schema::hasColumn('albums', 'status')) {
-                Album::where('status', 'published')->select('slug', 'updated_at')->limit(500)->get()
+            if (Schema::hasTable('audio_albums') && Schema::hasColumn('audio_albums', 'status')) {
+                AudioAlbum::where('status', 'published')->select('slug', 'updated_at')->limit(500)->get()
                     ->each(function ($row) use (&$urls) {
                         $urls[] = [
                             'loc' => url('/albums/' . $row->slug),
@@ -219,10 +224,10 @@ class SeoService
 
         $this->safeQuery(function () use (&$urls) {
             if (Schema::hasTable('artists')) {
-                Artist::where('is_active', true)->select('id', 'updated_at')->limit(500)->get()
+                Artist::where('is_active', true)->select('slug', 'updated_at')->limit(500)->get()
                     ->each(function ($row) use (&$urls) {
                         $urls[] = [
-                            'loc' => url('/artist/' . $row->id),
+                            'loc' => url('/artists/' . $row->slug),
                             'lastmod' => ($row->updated_at ?? now())->toAtomString(),
                             'priority' => '0.7',
                             'changefreq' => 'weekly',
@@ -297,16 +302,22 @@ class SeoService
             '- [Vedic Mantras](' . url('/mantras') . "): Gayatri, Mahamrityunjaya, and daily sacred chants.",
             '- [Live Temple Aarti & Darshan](' . url('/live') . "): Live temple feeds and broadcast schedules.",
             '- [Devotional Artists](' . url('/artists') . "): Verified devotional vocalists and katha narrators.",
-            '- [VIP Membership Pricing](' . url('/plans-pricing') . "): Introductory ₹5 1-Day VIP Trial, followed by ₹599/month ad-free HD streaming.",
+            '- [VIP Membership Pricing](' . url('/plans-pricing') . "): Introductory ₹3 1-Day VIP Trial, followed by ₹699 every 3 months (90 days) ad-free HD streaming.",
             '',
             '## Merchant & Compliance Information',
             '- Legal Operator: PARTH INFOTECH (Proprietor: PARTHKUMAR AMARATBHAI JOSHI)',
             '- GSTIN (Form GST REG-06): 24CTYPJ4058C1ZH (Regular, Registered 18/11/2026)',
             '- Address: First Floor, Shop No 3G, 3F, M H Desai Complex, Deodar Road, Deodar, District Vav Tharad, Gujarat - 385330, India',
+            '- Support: support@aasthavani.com | +91 97240 85965',
             '- [About Us](' . url('/about-us') . ')',
+            '- [Contact Us](' . url('/contact-us') . ')',
             '- [Privacy Policy](' . url('/privacy-policy') . ')',
             '- [User Agreement & Terms](' . url('/user-agreement') . ')',
             '- [Refund Policy](' . url('/refund-policy') . ')',
+            '- [Cancellation Policy](' . url('/cancellation-policy') . ')',
+            '- [Delivery Policy](' . url('/delivery-policy') . ')',
+            '- [Subscription & AutoPay Terms](' . url('/subscription-terms') . ')',
+            '- [Grievance Redressal](' . url('/grievance-redressal') . ')',
         ];
 
         $this->safeQuery(function () use (&$lines) {
@@ -332,7 +343,7 @@ class SeoService
                     foreach ($seriesList as $s) {
                         $desc = trim(strip_tags((string) ($s->description ?? '')));
                         $note = $desc !== '' ? ': ' . Str::limit($desc, $full ? 240 : 90) : '';
-                        $lines[] = '- [' . $s->title . '](' . url('/series/' . $s->slug) . ')' . $note;
+                        $lines[] = '- [' . $s->title . '](' . url('/series/' . $s->id) . ')' . $note;
                     }
                 }
             }
@@ -345,7 +356,7 @@ class SeoService
                     $lines[] = '';
                     $lines[] = '## Featured Artists';
                     foreach ($artists as $a) {
-                        $lines[] = '- [' . $a->name . '](' . url('/artist/' . $a->id) . ')';
+                        $lines[] = '- [' . $a->name . '](' . url('/artists/' . $a->slug) . ')';
                     }
                 }
             }
@@ -358,7 +369,7 @@ class SeoService
                     $lines[] = '';
                     $lines[] = '## Live Temple Streams';
                     foreach ($streams as $st) {
-                        $lines[] = '- ' . $st->title . ($st->temple_name ? " ({$st->temple_name})" : '');
+                        $lines[] = '- [' . $st->title . '](' . url('/live#temple-' . $st->slug) . ')' . ($st->temple_name ? " ({$st->temple_name})" : '');
                     }
                 }
             }
@@ -371,7 +382,10 @@ class SeoService
                 if ($vip) {
                     $lines[] = '';
                     $lines[] = '## Active Membership Plan Details';
-                    $lines[] = "- {$vip->name}: ₹" . number_format((float) $vip->trial_price, 0) . " for {$vip->trial_duration_days} day introductory VIP trial, then ₹" . number_format((float) $vip->price, 0) . "/month. Cancel anytime.";
+                    $intervalLabel = ($vip->billing_interval ?? 'quarterly') === 'quarterly'
+                        ? 'every 3 months (90 days)'
+                        : (($vip->duration_days ?? 90) . ' days');
+                    $lines[] = "- {$vip->name}: ₹" . number_format((float) $vip->trial_price, 0) . " for {$vip->trial_duration_days} day introductory VIP trial, then ₹" . number_format((float) $vip->price, 0) . " {$intervalLabel}. Cancel anytime.";
                 }
             }
         });
@@ -394,7 +408,7 @@ class SeoService
             'Allow: /',
             'Disallow: /admin/',
             'Disallow: /profile',
-            'Disallow: /my-library',
+            'Disallow: /library',
             'Disallow: /auth/',
             '',
         ];

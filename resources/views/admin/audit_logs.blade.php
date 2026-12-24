@@ -7,11 +7,11 @@
 <div class="glass-card">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
         <div>
-            <h3 style="font-family: var(--font-heading); font-size: 1.25rem; font-weight: 800; color: white; letter-spacing: -0.015em;">
+            <h3 style="font-family: var(--font-heading); font-size: 1.25rem; font-weight: 800; color: var(--text-heading); letter-spacing: -0.015em;">
                 {{ __('Audit Logs') }}
             </h3>
             <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 0.2rem;">
-                તમામ એડમિન લૉગિન, કન્ટેન્ટ મોડિફિકેશન અને સિસ્ટમ ઈવેન્ટ્સનું અપરિવર્તનીય સુરક્ષિત રેકોર્ડ.
+                Immutable security record of all admin logins, content updates, and system events.
             </p>
         </div>
 
@@ -26,12 +26,12 @@
         <table class="data-table">
             <thead>
                 <tr>
-                    <th>લૉગ ID</th>
-                    <th>પ્રશાસક (Admin)</th>
-                    <th>પ્રવૃત્તિ (Action)</th>
-                    <th>ટાર્ગેટ રિસોર્સ (Target)</th>
-                    <th>IP એડ્રેસ</th>
-                    <th>સમય (Timestamp)</th>
+                    <th>Log ID</th>
+                    <th>Admin</th>
+                    <th>Action</th>
+                    <th>Target Resource</th>
+                    <th>IP Address</th>
+                    <th>Timestamp</th>
                 </tr>
             </thead>
             <tbody>
@@ -40,7 +40,7 @@
                         <td><span style="font-family: monospace; color: var(--text-muted);">#{{ $log->id }}</span></td>
                         <td>
                             <div style="display: flex; align-items: center; gap: 0.6rem;">
-                                <div style="width: 28px; height: 28px; border-radius: 50%; background: rgba(245, 158, 11, 0.15); color: #FDE68A; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 800;">
+                                <div style="width: 28px; height: 28px; border-radius: 50%; background: rgba(245, 158, 11, 0.15); color: var(--gold-primary); display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 800;">
                                     {{ mb_substr($log->admin->name ?? 'A', 0, 1) }}
                                 </div>
                                 <div>
@@ -70,7 +70,7 @@
                     <tr>
                         <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2.5rem 1rem;">
                             <i class="fa-solid fa-shield-halved" style="font-size: 2rem; opacity: 0.35; margin-bottom: 0.5rem; display: block; margin-left: auto; margin-right: auto;"></i>
-                            હજુ સુધી કોઈ ઓડિટ લૉગ નોંધાયેલ નથી
+                            No audit logs recorded yet.
                         </td>
                     </tr>
                 @endforelse

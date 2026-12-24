@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class SupportRequest extends Model
 {
     protected $fillable = [
+        'ticket_reference',
         'user_id',
         'name',
         'phone',
@@ -16,7 +17,15 @@ class SupportRequest extends Model
         'message',
         'status',
         'admin_notes',
+        'resolved_at',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'resolved_at' => 'datetime',
+        ];
+    }
 
     public function user(): BelongsTo
     {

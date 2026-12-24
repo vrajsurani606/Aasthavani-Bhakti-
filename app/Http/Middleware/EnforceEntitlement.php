@@ -20,13 +20,26 @@ class EnforceEntitlement
 
     public function handle(Request $request, Closure $next): Response
     {
-        $user = $request->user();
+        $user = $request->user('sanctum') ?? $request->user();
+        if ($user && ! $user->is_active) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Your account is currently suspended.',
+                'error_code' => 'ACCOUNT_SUSPENDED',
+            ], 403);
+        }
+
         $mediaType = $request->route('type') ?? $request->input('media_type');
         $mediaId = $request->route('id') ?? $request->input('media_id');
 
         if ($mediaType === 'episode') {
-            $episode = Episode::find($mediaId);
-            if ($episode && $episode->is_premium) {
+            $episode = Episode::where('status', 'published')
+                ->whereHas('series', fn ($q) => $q->where('status', 'published'))
+                ->find($mediaId);
+            if (! $episode) {
+                return response()->json(['success' => false, 'message' => 'Episode not found.'], 404);
+            }
+            if ($episode->is_premium) {
                 if (!$user || !$this->entitlementService->canAccessEpisode($user, $episode)) {
                     return response()->json([
                         'success' => false,
@@ -36,8 +49,11 @@ class EnforceEntitlement
                 }
             }
         } elseif ($mediaType === 'audio') {
-            $audio = AudioTrack::find($mediaId);
-            if ($audio && $audio->is_premium) {
+            $audio = AudioTrack::where('status', 'published')->find($mediaId);
+            if (! $audio) {
+                return response()->json(['success' => false, 'message' => 'Audio track not found.'], 404);
+            }
+            if ($audio->is_premium) {
                 if (!$user || !$this->entitlementService->canAccessAudio($user, $audio)) {
                     return response()->json([
                         'success' => false,

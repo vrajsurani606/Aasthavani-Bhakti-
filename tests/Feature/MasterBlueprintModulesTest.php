@@ -31,7 +31,7 @@ class MasterBlueprintModulesTest extends TestCase
             'user_id' => $user->id,
             'plan_id' => $plan->id,
             'transaction_reference' => 'RCPT_BLUEPRINT_01',
-            'amount' => 5.00,
+            'amount' => 3.00,
             'currency' => 'INR',
             'status' => 'completed',
             'gateway' => 'razorpay',
@@ -55,13 +55,15 @@ class MasterBlueprintModulesTest extends TestCase
 
         $admin = User::factory()->create(['role' => 'super_admin']);
 
-        // Force WhatsApp sandbox & SMS sandbox
+        // Force WhatsApp sandbox, SMS sandbox & PhonePe test credentials
         $this->actingAs($admin)->post('/admin/settings', [
             'whatsapp_enabled' => '1',
             'whatsapp_gateway_mode' => 'sandbox',
             'whatsapp_template_name' => 'blueprint_order_tpl',
             'sms_gateway_mode' => 'sandbox',
             'sms_gateway_provider' => 'fast2sms',
+            'phonepe_webhook_username' => 'sim_pp_user',
+            'phonepe_webhook_password' => 'sim_pp_pass',
         ])->assertRedirect();
 
         // Simulate successful setup webhook + failed lead webhook from Admin Panel
@@ -88,7 +90,7 @@ class MasterBlueprintModulesTest extends TestCase
             'user_id' => $user->id,
             'plan_id' => $plan->id,
             'transaction_reference' => 'STALE_ORD_01',
-            'amount' => 5.00,
+            'amount' => 3.00,
             'currency' => 'INR',
             'status' => 'pending',
             'gateway' => 'razorpay',

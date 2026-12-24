@@ -1,7 +1,7 @@
 import { createIcons, icons } from 'lucide';
 import Hls from 'hls.js';
 
-let activeHls = null;
+let activeHlsInstances = [];
 let heroTimer = null;
 let countdownTimer = null;
 
@@ -89,9 +89,9 @@ function initCountdowns() {
 }
 
 function initVideoPlayers() {
-    if (activeHls) {
-        activeHls.destroy();
-        activeHls = null;
+    if (activeHlsInstances.length) {
+        activeHlsInstances.forEach(h => { try { h.destroy(); } catch {} });
+        activeHlsInstances = [];
     }
 
     const popupVideoEl = document.getElementById('popupVideoEl');
@@ -101,16 +101,21 @@ function initVideoPlayers() {
         const src = video.dataset.videoSrc;
         if (!src) return;
         const isHls = src.includes('.m3u8');
-        const resumeFromPopup = popupState && popupState.src === src && popupVideoEl;
+        const resumeFromPopup = popupState && popupVideoEl && (
+            popupState.src === src
+            || (popupState.pageUrl && video.dataset.videoUrl && popupState.pageUrl === video.dataset.videoUrl)
+            || (popupState.videoId && video.dataset.videoId && popupState.videoId === video.dataset.videoId)
+        );
         const resumeTime = resumeFromPopup ? (popupVideoEl.currentTime || 0) : 0;
         const shouldAutoResume = Boolean(resumeFromPopup && !popupVideoEl.paused);
 
         if (isHls && Hls.isSupported()) {
-            activeHls = new Hls();
-            activeHls.loadSource(src);
-            activeHls.attachMedia(video);
+            const hlsInstance = new Hls();
+            activeHlsInstances.push(hlsInstance);
+            hlsInstance.loadSource(src);
+            hlsInstance.attachMedia(video);
             if (shouldAutoResume) {
-                activeHls.on(Hls.Events.MANIFEST_PARSED, () => {
+                hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
                     if (resumeTime > 0) video.currentTime = resumeTime;
                     video.play().catch(() => {});
                 });
@@ -150,17 +155,28 @@ function initGlobalSearch() {
     let debounceTimer = null;
     const base = (window.__BHAKTI_CONFIG__?.baseUrl || '').replace(/\/$/, '');
 
+    const safeMediaSrc = (val) => {
+        const s = String(val || '').trim();
+        if (!s || s.includes('..') || /^(javascript|data|vbscript):/i.test(s)) return '';
+        if (/^(https?:\/\/|\/)/i.test(s)) return s;
+        if (/^(images|uploads|storage|audio|video)\//i.test(s)) return `${base}/${s}`;
+        return '';
+    };
+
     const renderSuggestions = (payload, query) => {
         const tracks = payload.tracks || [];
         const artists = payload.artists || [];
         const series = payload.series || [];
+        dropdown.textContent = '';
         if (!tracks.length && !artists.length && !series.length) {
-            dropdown.innerHTML = `<div class="p-3 text-xs text-ink-muted">No instant matches for "${query}". Press Enter for full search.</div>`;
+            const empty = document.createElement('div');
+            empty.className = 'p-3 text-xs text-ink-muted';
+            empty.textContent = `No instant matches for "${query}". Press Enter for full search.`;
+            dropdown.appendChild(empty);
             dropdown.classList.add('is-open');
             return;
         }
 
-        dropdown.innerHTML = '';
         if (tracks.length) {
             const label = document.createElement('div');
             label.className = 'px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-ink-muted';
@@ -170,9 +186,20 @@ function initGlobalSearch() {
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = 'w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-black/5 text-left';
-                btn.innerHTML = `<img src="${t.thumbnail || ''}" class="w-9 h-9 rounded object-cover" alt=""><div class="min-w-0 flex-1"><div class="text-sm font-semibold text-ink truncate"></div><div class="text-xs text-ink-muted truncate"></div></div>`;
-                btn.querySelector('.text-sm').textContent = t.title;
-                btn.querySelector('.text-xs').textContent = t.artist || 'Bhakti Stream';
+                const img = document.createElement('img');
+                img.src = safeMediaSrc(t.thumbnail);
+                img.className = 'w-9 h-9 rounded object-cover';
+                img.alt = '';
+                const info = document.createElement('div');
+                info.className = 'min-w-0 flex-1';
+                const titleEl = document.createElement('div');
+                titleEl.className = 'text-sm font-semibold text-ink truncate';
+                titleEl.textContent = t.title || '';
+                const artistEl = document.createElement('div');
+                artistEl.className = 'text-xs text-ink-muted truncate';
+                artistEl.textContent = t.artist || 'Aasthavani';
+                info.append(titleEl, artistEl);
+                btn.append(img, info);
                 btn.addEventListener('click', () => {
                     dropdown.classList.remove('is-open');
                     window.BhaktiPlayer?.playTrack(t);
@@ -187,10 +214,16 @@ function initGlobalSearch() {
             dropdown.appendChild(label);
             artists.forEach(a => {
                 const link = document.createElement('a');
-                link.href = `${base}/artists/${a.slug}`;
+                link.href = `${base}/artists/${encodeURIComponent(String(a.slug || ''))}`;
                 link.className = 'flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-black/5 no-underline';
-                link.innerHTML = `<img src="${a.avatar || ''}" class="w-8 h-8 rounded-full object-cover" alt=""><span class="text-sm font-semibold text-ink truncate"></span>`;
-                link.querySelector('span').textContent = a.name;
+                const img = document.createElement('img');
+                img.src = safeMediaSrc(a.avatar);
+                img.className = 'w-8 h-8 rounded-full object-cover';
+                img.alt = '';
+                const nameEl = document.createElement('span');
+                nameEl.className = 'text-sm font-semibold text-ink truncate';
+                nameEl.textContent = a.name || '';
+                link.append(img, nameEl);
                 link.addEventListener('click', () => dropdown.classList.remove('is-open'));
                 dropdown.appendChild(link);
             });
@@ -202,10 +235,16 @@ function initGlobalSearch() {
             dropdown.appendChild(label);
             series.forEach(s => {
                 const link = document.createElement('a');
-                link.href = `${base}/series/${s.id}`;
+                link.href = `${base}/series/${encodeURIComponent(String(s.id || ''))}`;
                 link.className = 'flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-black/5 no-underline';
-                link.innerHTML = `<img src="${s.thumbnail || ''}" class="w-9 h-9 rounded object-cover" alt=""><span class="text-sm font-semibold text-ink truncate"></span>`;
-                link.querySelector('span').textContent = s.title;
+                const img = document.createElement('img');
+                img.src = safeMediaSrc(s.thumbnail);
+                img.className = 'w-9 h-9 rounded object-cover';
+                img.alt = '';
+                const titleEl = document.createElement('span');
+                titleEl.className = 'text-sm font-semibold text-ink truncate';
+                titleEl.textContent = s.title || '';
+                link.append(img, titleEl);
                 link.addEventListener('click', () => dropdown.classList.remove('is-open'));
                 dropdown.appendChild(link);
             });
@@ -285,7 +324,7 @@ export function initBhaktiRouter() {
         window.BhaktiPlayer?.startVideoPopup({
             src: v.dataset.videoSrc,
             title: v.dataset.videoTitle || document.title,
-            artist: v.dataset.videoArtist || 'Bhakti Stream',
+            artist: v.dataset.videoArtist || 'Aasthavani',
             poster: v.dataset.videoPoster || v.poster || '',
             watchUrl: v.dataset.videoUrl || window.location.href,
             isLive: v.dataset.videoLive === '1',
@@ -306,7 +345,7 @@ export function initBhaktiRouter() {
             window.BhaktiPlayer?.startVideoPopup({
                 src: playingInlineVideo.dataset.videoSrc,
                 title: playingInlineVideo.dataset.videoTitle || document.title,
-                artist: playingInlineVideo.dataset.videoArtist || 'Bhakti Stream',
+                artist: playingInlineVideo.dataset.videoArtist || 'Aasthavani',
                 poster: playingInlineVideo.dataset.videoPoster || playingInlineVideo.poster || '',
                 watchUrl: playingInlineVideo.dataset.videoUrl || window.location.href,
                 isLive: playingInlineVideo.dataset.videoLive === '1',
@@ -342,7 +381,13 @@ export function initBhaktiRouter() {
             if (pushHistory) {
                 window.history.pushState({ pjax: true }, '', url);
             }
-            window.scrollTo({ top: 0, behavior: 'instant' });
+            const parsedTarget = new URL(url, window.location.origin);
+            const hashTarget = parsedTarget.hash ? document.getElementById(parsedTarget.hash.slice(1)) : null;
+            if (hashTarget) {
+                hashTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } else {
+                window.scrollTo({ top: 0, behavior: 'instant' });
+            }
             outlet.style.opacity = '1';
             runPageInitializers();
             window.BhaktiPlayer?.renderTrackInfo();

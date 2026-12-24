@@ -48,6 +48,8 @@ class Subscription extends Model
 
     public function isValid(): bool
     {
-        return in_array($this->status, ['active', 'trial']) && $this->ends_at && $this->ends_at->isFuture();
+        return in_array($this->status, ['active', 'trial', 'cancelled'], true)
+            && $this->ends_at
+            && $this->ends_at->isFuture();
     }
 }

@@ -19,7 +19,7 @@ class SmsService
         }
 
         $provider = strtolower(trim((string) $this->setting('sms_gateway_provider', config('services.sms.provider', 'fast2sms'))));
-        $apiKey = trim((string) $this->setting('fast2sms_api_key', config('services.sms.api_key', '')));
+        $apiKey = trim((string) $this->setting('fast2sms_api_key', config('services.sms.fast2sms_key', config('services.sms.api_key', ''))));
 
         return [
             'mode' => $mode,
@@ -38,40 +38,41 @@ class SmsService
         $config = $this->getConfig();
         $isSandbox = $config['mode'] !== 'live' || $config['api_key'] === '';
 
+        $maskedPhone = str_repeat('*', max(0, strlen($clean10) - 4)) . substr($clean10, -4);
+
         if ($isSandbox) {
-            Log::info('SMS queued in sandbox mode', ['to' => $clean10, 'message' => $message]);
+            Log::info('SMS queued in sandbox mode', ['to' => $maskedPhone]);
             $result = [
                 'status' => 'logged',
                 'mode' => 'sandbox',
                 'provider' => $config['provider'],
-                'to' => $clean10,
+                'to' => $maskedPhone,
                 'sent_at' => now()->toIso8601String(),
             ];
-            $this->recordLog($config['provider'], $clean10, $result, ['message' => $message], $userId);
+            $this->recordLog($config['provider'], $maskedPhone, $result, ['length' => strlen($message)], $userId);
             return $result;
         }
 
         try {
+            $dltTemplateId = trim((string) $this->setting('fast2sms_dlt_template_id', ''));
+            $smsPayload = $dltTemplateId !== ''
+                ? ['route' => 'dlt', 'sender_id' => 'AASTHV', 'message' => $dltTemplateId, 'variables_values' => $message, 'numbers' => $clean10]
+                : ['route' => 'q', 'message' => $message, 'language' => 'english', 'numbers' => $clean10];
+
             $response = Http::withHeaders([
                 'authorization' => $config['api_key'],
                 'accept' => 'application/json',
-            ])->timeout(10)->post('https://www.fast2sms.com/dev/bulkV2', [
-                'route' => 'q',
-                'message' => $message,
-                'language' => 'english',
-                'numbers' => $clean10,
-            ]);
+            ])->timeout(10)->post('https://www.fast2sms.com/dev/bulkV2', $smsPayload);
 
             $result = [
                 'status' => $response->successful() ? 'sent' : 'failed',
                 'mode' => 'live',
                 'provider' => $config['provider'],
-                'to' => $clean10,
+                'to' => $maskedPhone,
                 'http_status' => $response->status(),
-                'body' => $response->json(),
                 'sent_at' => $response->successful() ? now()->toIso8601String() : null,
             ];
-            $this->recordLog($config['provider'], $clean10, $result, ['message' => $message], $userId);
+            $this->recordLog($config['provider'], $maskedPhone, $result, ['length' => strlen($message)], $userId);
 
             return $result;
         } catch (Throwable $e) {
@@ -79,10 +80,10 @@ class SmsService
                 'status' => 'failed',
                 'mode' => 'live',
                 'provider' => $config['provider'],
-                'to' => $clean10,
+                'to' => $maskedPhone,
                 'error' => $e->getMessage(),
             ];
-            $this->recordLog($config['provider'], $clean10, $result, ['message' => $message], $userId);
+            $this->recordLog($config['provider'], $maskedPhone, $result, ['length' => strlen($message)], $userId);
 
             return $result;
         }

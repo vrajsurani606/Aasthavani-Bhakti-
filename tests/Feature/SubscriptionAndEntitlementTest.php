@@ -30,73 +30,93 @@ class SubscriptionAndEntitlementTest extends TestCase
         $this->assertSame(1, (int) $plan['trial_duration_days']);
         $this->assertEquals(599.00, (float) $plan['price']);
         $this->assertSame(30, (int) $plan['duration_days']);
+        $this->assertSame('monthly', $plan['billing_interval']);
     }
 
     /**
-     * Test 1-Day Trial Activation (Allowed once, second attempt rejected)
+     * Test Paid Trial Cannot Bypass Checkout & Phone Claim Prevents Duplicate Intro Trial
      */
-    public function test_free_trial_one_time_eligibility(): void
+    public function test_paid_trial_requires_checkout_and_phone_claim_blocks_duplicate_trial(): void
     {
         $user = User::factory()->create([
             'phone' => '9999922222',
+            'phone_country_code' => '+91',
             'role' => 'user',
         ]);
 
-        $vipPlan = Plan::where('slug', 'bhakti-vip')->where('is_active', true)->first();
-        $this->assertNotNull($vipPlan);
+        $vipPlan = Plan::where('slug', 'bhakti-vip')->where('is_active', true)->firstOrFail();
 
-        // First trial activation: Success
-        $res1 = $this->actingAs($user, 'sanctum')->postJson('/api/v1/subscriptions/trial', [
+        // Paid ₹3 trial cannot bypass checkout via free-trial endpoint
+        $this->actingAs($user, 'sanctum')->postJson('/api/v1/subscriptions/trial', [
             'plan_id' => $vipPlan->id,
+        ])->assertStatus(402);
+
+        // Verified ₹3 trial payment works once, then blocks re-claiming even across account deletion + re-signup
+        $orderRes = $this->actingAs($user, 'sanctum')->postJson('/api/v1/subscriptions/checkout', [
+            'plan_id'        => $vipPlan->id,
+            'terms_accepted' => true,
+        ])->assertStatus(200);
+        $orderId = $orderRes->json('data.order_id');
+        $paymentId = 'pay_claim_001';
+        $sig = hash_hmac('sha256', $orderId . '|' . $paymentId, (string) config('services.razorpay.key_secret'));
+
+        $this->actingAs($user, 'sanctum')->postJson('/api/v1/subscriptions/verify-payment', [
+            'order_id' => $orderId,
+            'payment_id' => $paymentId,
+            'signature' => $sig,
+        ])->assertStatus(200)->assertJson(['status' => 'trial']);
+
+        // Delete account and re-register using exact same phone number
+        $this->actingAs($user, 'sanctum')->deleteJson('/api/v1/auth/delete-account')->assertStatus(200);
+        $reRegistered = User::factory()->create([
+            'phone' => '9999922222',
+            'phone_country_code' => '+91',
+            'role' => 'user',
         ]);
 
-        $res1->assertStatus(200)
-            ->assertJson(['success' => true]);
-
-        // Second trial activation: Must be Rejected!
-        $res2 = $this->actingAs($user, 'sanctum')->postJson('/api/v1/subscriptions/trial', [
-            'plan_id' => $vipPlan->id,
-        ]);
-
-        $res2->assertStatus(400)
-            ->assertJson([
-                'success' => false,
-                'message' => 'Trial has already been used on this account.',
-            ]);
+        // Same phone number must get ₹599 monthly (NOT another ₹5 trial)
+        $reOrder = $this->actingAs($reRegistered, 'sanctum')->postJson('/api/v1/subscriptions/checkout', [
+            'plan_id'        => $vipPlan->id,
+            'terms_accepted' => true,
+        ])->assertStatus(200);
+        $this->assertEquals(599, (int) $reOrder->json('data.display_amount'));
+        $this->assertSame('monthly', $reOrder->json('data.checkout_type'));
     }
 
     /**
-     * Test ₹5 Intro Trial Checkout + Webhook Signature + Idempotent Activation
+     * Test ₹3 Intro Trial Checkout + Webhook Signature + Idempotent Activation
      */
-    public function test_five_rupee_trial_checkout_and_webhook_activation(): void
+    public function test_trial_checkout_and_webhook_activation(): void
     {
         $user = User::factory()->create([
             'phone' => '9999944444',
-            'role' => 'user',
+            'role'  => 'user',
         ]);
 
-        $orderRes = $this->actingAs($user, 'sanctum')->postJson('/api/v1/subscriptions/checkout');
+        $orderRes = $this->actingAs($user, 'sanctum')->postJson('/api/v1/subscriptions/checkout', [
+            'terms_accepted' => true,
+        ]);
         $orderRes->assertStatus(200)
             ->assertJson([
                 'success' => true,
-                'data' => [
-                    'amount' => 500,
+                'data'    => [
+                    'amount'        => 500,
                     'display_amount' => 5,
                     'checkout_type' => 'trial',
-                    'trial_days' => 1,
+                    'trial_days'    => 1,
                     'renewal_price' => 599,
                 ],
             ]);
 
         $orderId = $orderRes->json('data.order_id');
         $payload = json_encode([
-            'event' => 'payment.captured',
+            'event'   => 'payment.captured',
             'payload' => [
                 'payment' => [
                     'entity' => [
-                        'id' => 'pay_wh_trial_001',
-                        'order_id' => $orderId,
-                        'amount' => 500,
+                        'id'              => 'pay_wh_trial_001',
+                        'order_id'        => $orderId,
+                        'amount'          => 500,
                         'subscription_id' => 'sub_live_test_001',
                     ],
                 ],
@@ -109,7 +129,7 @@ class SubscriptionAndEntitlementTest extends TestCase
             'CONTENT_TYPE' => 'application/json',
         ], $payload)->assertStatus(400);
 
-        // Valid webhook signature activates 1-day ₹5 VIP trial
+        // Valid webhook signature activates 1-day ₹3 VIP trial
         $secret = (string) config('services.razorpay.webhook_secret');
         $validSig = hash_hmac('sha256', $payload, $secret);
 
@@ -139,7 +159,7 @@ class SubscriptionAndEntitlementTest extends TestCase
     }
 
     /**
-     * Test Razorpay Recurring ₹599 Monthly Renewal Webhook & Cancellation Webhook
+     * Test Razorpay Recurring ₹699 Quarterly Renewal Webhook & Cancellation Webhook
      */
     public function test_webhook_subscription_charged_renews_monthly_for_599_idempotently(): void
     {
@@ -228,7 +248,8 @@ class SubscriptionAndEntitlementTest extends TestCase
         $plan = Plan::where('is_active', true)->firstOrFail();
 
         $orderRes = $this->actingAs($user, 'sanctum')->postJson('/api/v1/subscriptions/checkout', [
-            'plan_id' => $plan->id,
+            'plan_id'        => $plan->id,
+            'terms_accepted' => true,
         ]);
 
         $orderRes->assertStatus(200);
@@ -246,11 +267,11 @@ class SubscriptionAndEntitlementTest extends TestCase
 
     public function test_web_pricing_page_displays_single_five_rupee_trial_offer(): void
     {
-        $this->get('/plans-pricing')
+        $this->get('/plans-pricing')->assertStatus(404);
+        $this->getJson('/api/v1/plans')
             ->assertStatus(200)
-            ->assertSee('₹5')
-            ->assertSee('₹599/month')
-            ->assertDontSee('Divya Annual VIP');
+            ->assertJsonPath('success', true)
+            ->assertJsonCount(1, 'data');
     }
 
     public function test_admin_can_manage_whatsapp_template_and_webhook_creates_order_with_whatsapp_notification(): void

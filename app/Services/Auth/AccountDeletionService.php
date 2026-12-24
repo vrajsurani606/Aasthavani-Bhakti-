@@ -3,19 +3,44 @@
 namespace App\Services\Auth;
 
 use App\Models\User;
+use App\Services\Payment\RazorpayService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
+use Throwable;
 
 class AccountDeletionService
 {
     /**
-     * Soft-delete a user account, revoke active tokens, clean personal data,
+     * Soft-delete a user account, revoke active tokens & AutoPay mandates, clean personal data,
      * and release unique identifiers so the phone/email can re-register later.
      */
     public function deleteAccount(User $user): void
     {
-        if ($user->isSuperAdmin()) {
-            throw new RuntimeException('Super administrator accounts cannot be deleted via self-service.');
+        if ($user->isStaff()) {
+            throw new RuntimeException('Administrative and staff accounts cannot be deleted via self-service.');
+        }
+
+        // Cancel gateway AutoPay mandates first so deleted users are never billed again
+        $activeMandates = $user->subscriptions()
+            ->whereIn('status', ['active', 'trial', 'past_due', 'cancelled'])
+            ->where('auto_renew', true)
+            ->whereNotNull('gateway_subscription_id')
+            ->get();
+
+        if ($activeMandates->isNotEmpty()) {
+            $razorpay = app(RazorpayService::class);
+            foreach ($activeMandates as $sub) {
+                try {
+                    $razorpay->cancelGatewaySubscription($sub);
+                } catch (Throwable $e) {
+                    Log::warning('Gateway mandate cancellation deferred during account deletion', [
+                        'user_id' => $user->id,
+                        'subscription_id' => $sub->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
         }
 
         DB::transaction(function () use ($user) {

@@ -6,8 +6,10 @@ use App\Models\AudioTrack;
 use App\Models\Episode;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\TrialClaim;
 use App\Models\User;
 use Exception;
+use Illuminate\Support\Facades\DB;
 
 class EntitlementService
 {
@@ -21,8 +23,8 @@ class EntitlementService
             return true;
         }
 
-        // Premium episode requires logged-in user with active subscription or staff role
-        if (!$user) {
+        // Premium episode requires active logged-in user with active subscription or staff role
+        if (! $user || ! $user->is_active) {
             return false;
         }
 
@@ -49,7 +51,7 @@ class EntitlementService
             return true;
         }
 
-        if (!$user) {
+        if (! $user || ! $user->is_active) {
             return false;
         }
 
@@ -66,23 +68,25 @@ class EntitlementService
     }
 
     /**
-     * Get valid active or trial subscription, auto-expiring past subscriptions
+     * Get valid active, trial, or still-unexpired cancelled subscription, auto-expiring past active/trial rows.
      */
     public function getActiveSubscription(User $user): ?Subscription
     {
         $sub = Subscription::with('plan')
             ->where('user_id', $user->id)
-            ->whereIn('status', ['active', 'trial'])
-            ->latest()
+            ->whereIn('status', ['active', 'trial', 'cancelled'])
+            ->latest('id')
             ->first();
 
-        if (!$sub) {
+        if (! $sub) {
             return null;
         }
 
-        // Check if subscription has expired
+        // Check if subscription period has ended
         if ($sub->ends_at && $sub->ends_at->isPast()) {
-            $sub->update(['status' => 'expired']);
+            if (in_array($sub->status, ['active', 'trial'], true)) {
+                $sub->update(['status' => 'expired']);
+            }
             return null;
         }
 
@@ -90,67 +94,59 @@ class EntitlementService
     }
 
     /**
-     * Check whether the user is eligible for the introductory ₹5 1-day trial.
+     * Check whether the user/phone is eligible for the introductory ₹3 1-day trial.
      */
     public function isEligibleForIntroTrial(User $user): bool
     {
-        return !Subscription::where('user_id', $user->id)->exists();
+        if (Subscription::where('user_id', $user->id)->exists()) {
+            return false;
+        }
+
+        $phoneHash = TrialClaim::hashPhone($user->phone_country_code, $user->phone);
+        if ($phoneHash && TrialClaim::where('phone_hash', $phoneHash)->exists()) {
+            return false;
+        }
+
+        return true;
+    }
+
+    public function recordTrialClaim(User $user, Plan $plan): void
+    {
+        $phoneHash = TrialClaim::hashPhone($user->phone_country_code, $user->phone);
+        if (! $phoneHash) {
+            return;
+        }
+
+        TrialClaim::firstOrCreate(
+            ['phone_hash' => $phoneHash],
+            [
+                'first_user_id' => $user->id,
+                'plan_id' => $plan->id,
+                'claimed_at' => now(),
+            ]
+        );
     }
 
     /**
-     * Activate a free/intro trial for an eligible user (one trial per account)
+     * Activate a genuine ₹0 free trial for an eligible user (one trial per account/phone).
      */
     public function activateFreeTrial(User $user, Plan $plan, ?string $gatewaySubId = null): Subscription
     {
-        if (!$this->isEligibleForIntroTrial($user)) {
-            throw new Exception("Trial has already been used on this account.");
-        }
+        return DB::transaction(function () use ($user, $plan, $gatewaySubId) {
+            if ((float) $plan->trial_price > 0) {
+                throw new Exception('Introductory trial requires payment verification through checkout.');
+            }
 
-        if ($plan->trial_duration_days <= 0) {
-            throw new Exception("This plan does not offer a trial.");
-        }
+            if (! $this->isEligibleForIntroTrial($user)) {
+                throw new Exception('Trial has already been used on this account.');
+            }
 
-        $now = now();
-        $trialEnd = $now->copy()->addDays($plan->trial_duration_days);
+            if ($plan->trial_duration_days <= 0) {
+                throw new Exception('This plan does not offer a trial.');
+            }
 
-        $subscription = Subscription::create([
-            'user_id' => $user->id,
-            'plan_id' => $plan->id,
-            'status' => 'trial',
-            'trial_ends_at' => $trialEnd,
-            'starts_at' => $now,
-            'ends_at' => $trialEnd,
-            'auto_renew' => true,
-            'gateway_subscription_id' => $gatewaySubId,
-        ]);
-
-        $subscription->events()->create([
-            'user_id' => $user->id,
-            'event_type' => 'trial_started',
-            'payload' => [
-                'plan_id' => $plan->id,
-                'duration_days' => $plan->trial_duration_days,
-                'trial_price' => $plan->trial_price,
-            ],
-            'ip_address' => request()->ip(),
-        ]);
-
-        return $subscription;
-    }
-
-    /**
-     * Activate paid subscription after verified payment or webhook.
-     */
-    public function activatePaidSubscription(User $user, Plan $plan, ?string $gatewaySubId = null, string $checkoutType = 'monthly'): Subscription
-    {
-        $now = now();
-
-        if ($checkoutType === 'trial' && $plan->trial_duration_days > 0) {
+            $now = now();
             $trialEnd = $now->copy()->addDays($plan->trial_duration_days);
-
-            Subscription::where('user_id', $user->id)
-                ->whereIn('status', ['active', 'trial'])
-                ->update(['status' => 'cancelled', 'cancelled_at' => $now]);
 
             $subscription = Subscription::create([
                 'user_id' => $user->id,
@@ -163,45 +159,102 @@ class EntitlementService
                 'gateway_subscription_id' => $gatewaySubId,
             ]);
 
+            $this->recordTrialClaim($user, $plan);
+
             $subscription->events()->create([
                 'user_id' => $user->id,
                 'event_type' => 'trial_started',
                 'payload' => [
                     'plan_id' => $plan->id,
-                    'trial_price' => $plan->trial_price,
                     'duration_days' => $plan->trial_duration_days,
+                    'trial_price' => $plan->trial_price,
                 ],
                 'ip_address' => request()->ip(),
             ]);
 
             return $subscription;
-        }
+        });
+    }
 
-        $endDate = $now->copy()->addDays($plan->duration_days);
+    /**
+     * Activate paid subscription after verified payment or webhook.
+     */
+    public function activatePaidSubscription(User $user, Plan $plan, ?string $gatewaySubId = null, string $checkoutType = 'quarterly'): Subscription
+    {
+        return DB::transaction(function () use ($user, $plan, $gatewaySubId, $checkoutType) {
+            $now = now();
 
-        // Cancel existing active subscriptions
-        Subscription::where('user_id', $user->id)
-            ->whereIn('status', ['active', 'trial'])
-            ->update(['status' => 'cancelled', 'cancelled_at' => $now]);
+            if ($checkoutType === 'trial' && $plan->trial_duration_days > 0) {
+                if (! $this->isEligibleForIntroTrial($user)) {
+                    throw new Exception('Introductory trial has already been used on this account or mobile number.');
+                }
 
-        $subscription = Subscription::create([
-            'user_id' => $user->id,
-            'plan_id' => $plan->id,
-            'status' => 'active',
-            'starts_at' => $now,
-            'ends_at' => $endDate,
-            'auto_renew' => true,
-            'gateway_subscription_id' => $gatewaySubId,
-        ]);
+                $trialEnd = $now->copy()->addDays($plan->trial_duration_days);
 
-        $subscription->events()->create([
-            'user_id' => $user->id,
-            'event_type' => 'activated',
-            'payload' => ['plan_id' => $plan->id, 'price' => $plan->price, 'currency' => $plan->currency],
-            'ip_address' => request()->ip(),
-        ]);
+                Subscription::where('user_id', $user->id)
+                    ->whereIn('status', ['active', 'trial'])
+                    ->update(['status' => 'cancelled', 'auto_renew' => false, 'cancelled_at' => $now, 'ends_at' => $now]);
 
-        return $subscription;
+                $subscription = Subscription::create([
+                    'user_id' => $user->id,
+                    'plan_id' => $plan->id,
+                    'status' => 'trial',
+                    'trial_ends_at' => $trialEnd,
+                    'starts_at' => $now,
+                    'ends_at' => $trialEnd,
+                    'auto_renew' => true,
+                    'gateway_subscription_id' => $gatewaySubId,
+                ]);
+
+                $this->recordTrialClaim($user, $plan);
+
+                $subscription->events()->create([
+                    'user_id' => $user->id,
+                    'event_type' => 'trial_started',
+                    'payload' => [
+                        'plan_id' => $plan->id,
+                        'trial_price' => $plan->trial_price,
+                        'duration_days' => $plan->trial_duration_days,
+                    ],
+                    'ip_address' => request()->ip(),
+                ]);
+
+                return $subscription;
+            }
+
+            // Preserve any unused remaining paid period on an unexpired cancelled subscription
+            $existingRemaining = Subscription::where('user_id', $user->id)
+                ->where('status', 'cancelled')
+                ->where('ends_at', '>', $now)
+                ->latest('id')
+                ->first();
+
+            $baseStart = $existingRemaining && $existingRemaining->ends_at ? $existingRemaining->ends_at->copy() : $now;
+            $endDate = $baseStart->copy()->addDays($plan->duration_days);
+
+            Subscription::where('user_id', $user->id)
+                ->whereIn('status', ['active', 'trial'])
+                ->update(['status' => 'cancelled', 'auto_renew' => false, 'cancelled_at' => $now, 'ends_at' => $now]);
+
+            $subscription = Subscription::create([
+                'user_id' => $user->id,
+                'plan_id' => $plan->id,
+                'status' => 'active',
+                'starts_at' => $now,
+                'ends_at' => $endDate,
+                'auto_renew' => true,
+                'gateway_subscription_id' => $gatewaySubId,
+            ]);
+
+            $subscription->events()->create([
+                'user_id' => $user->id,
+                'event_type' => 'activated',
+                'payload' => ['plan_id' => $plan->id, 'price' => $plan->price, 'currency' => $plan->currency],
+                'ip_address' => request()->ip(),
+            ]);
+
+            return $subscription;
+        });
     }
 
     /**
@@ -209,13 +262,19 @@ class EntitlementService
      */
     public function renewSubscription(Subscription $subscription, Plan $plan, ?string $paymentId = null): Subscription
     {
+        if ($subscription->status === 'refunded' || ($subscription->status === 'cancelled' && ! $subscription->auto_renew)) {
+            return $subscription;
+        }
+
         $base = $subscription->ends_at && $subscription->ends_at->isFuture()
             ? $subscription->ends_at->copy()
             : now();
 
+        $durationDays = (int) ($plan->duration_days ?: 90);
+
         $subscription->update([
             'status' => 'active',
-            'ends_at' => $base->addDays($plan->duration_days),
+            'ends_at' => $base->addDays($durationDays),
             'auto_renew' => true,
             'cancelled_at' => null,
         ]);

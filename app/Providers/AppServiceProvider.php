@@ -2,6 +2,11 @@
 
 namespace App\Providers;
 
+use App\Models\AudioAlbum;
+use App\Models\AudioTrack;
+use App\Models\Episode;
+use App\Models\Series;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +24,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Relation::morphMap([
+            'episode' => Episode::class,
+            'audio_track' => AudioTrack::class,
+            'audio_album' => AudioAlbum::class,
+            'series' => Series::class,
+        ]);
     }
 }

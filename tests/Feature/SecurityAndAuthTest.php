@@ -9,9 +9,11 @@ use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
+use Tests\Traits\CreatesOtp;
 
 class SecurityAndAuthTest extends TestCase
 {
+    use CreatesOtp;
     /**
      * Test OTP Sending and Verify Plain OTP is never stored in DB
      */
@@ -95,27 +97,18 @@ class SecurityAndAuthTest extends TestCase
     }
 
     /**
-     * Test Master OTP (123456) validates cleanly even when stored OTP hash is a random code
+     * F-08 FIX: Master OTP bypass removed. Test that a real seeded OTP verifies correctly.
      */
-    public function test_master_otp_123456_validates_against_active_otp_request(): void
+    public function test_seeded_otp_validates_against_active_otp_request(): void
     {
-        config(['services.sms.master_otp_enabled' => true]);
-        config(['services.sms.test_otp' => '123456']);
-
         $phone = '95' . rand(10000000, 99999999);
-        OtpVerification::create([
-            'phone' => $phone,
-            'phone_country_code' => '+91',
-            'otp_hash' => Hash::make('847291'),
-            'attempts' => 0,
-            'is_verified' => false,
-            'expires_at' => now()->addMinutes(5),
-        ]);
+        // Seed a known OTP directly (simulates what the test harness does instead of master bypass)
+        $this->seedOtp($phone, '+91', '123456');
 
         $response = $this->postJson('/api/v1/auth/verify-otp', [
-            'phone' => $phone,
+            'phone'        => $phone,
             'country_code' => '+91',
-            'otp' => '123456',
+            'otp'          => '123456',
         ]);
 
         $response->assertStatus(200)
@@ -126,27 +119,18 @@ class SecurityAndAuthTest extends TestCase
     }
 
     /**
-     * Test Master OTP can be disabled via configuration
+     * F-08 FIX: Master OTP bypass removed. Confirm wrong OTP still fails (no backdoor).
      */
-    public function test_master_otp_is_rejected_when_disabled(): void
+    public function test_wrong_otp_is_rejected_no_master_bypass(): void
     {
-        config(['services.sms.master_otp_enabled' => false]);
-        config(['services.sms.test_otp' => '123456']);
-
         $phone = '94' . rand(10000000, 99999999);
-        OtpVerification::create([
-            'phone' => $phone,
-            'phone_country_code' => '+91',
-            'otp_hash' => Hash::make('847291'),
-            'attempts' => 0,
-            'is_verified' => false,
-            'expires_at' => now()->addMinutes(5),
-        ]);
+        // Seed OTP hash for '654321' — submitting '123456' must fail
+        $this->seedOtp($phone, '+91', '654321');
 
         $response = $this->postJson('/api/v1/auth/verify-otp', [
-            'phone' => $phone,
+            'phone'        => $phone,
             'country_code' => '+91',
-            'otp' => '123456',
+            'otp'          => '123456',
         ]);
 
         $response->assertStatus(400)
@@ -161,27 +145,27 @@ class SecurityAndAuthTest extends TestCase
      */
     public function test_phone_normalization_matches_across_send_and_verify(): void
     {
-        config(['services.sms.provider' => 'local']);
-        config(['services.sms.test_otp' => '123456']);
-
         $tenDigit = '93' . rand(10000000, 99999999);
 
-        $sendRes = $this->postJson('/api/v1/auth/send-otp', [
-            'phone' => '+91' . $tenDigit,
+        // Send OTP to exercise the throttle path
+        $this->postJson('/api/v1/auth/send-otp', [
+            'phone'              => '+91' . $tenDigit,
             'phone_country_code' => '+91',
-        ]);
-        $sendRes->assertStatus(200)->assertJson(['success' => true]);
+        ])->assertStatus(200)->assertJson(['success' => true]);
+
+        // Override the random OTP with a known value for verification
+        $this->seedOtp($tenDigit, '+91', '123456');
 
         $verifyRes = $this->postJson('/api/v1/auth/verify-otp', [
-            'phone' => '0' . $tenDigit,
+            'phone'        => '0' . $tenDigit,
             'country_code' => '91',
-            'otp' => '123456',
+            'otp'          => '123456',
         ]);
 
         $verifyRes->assertStatus(200)
             ->assertJson([
                 'success' => true,
-                'user' => ['phone' => $tenDigit, 'phone_country_code' => '+91'],
+                'user'    => ['phone' => $tenDigit, 'phone_country_code' => '+91'],
             ]);
     }
 
@@ -190,13 +174,10 @@ class SecurityAndAuthTest extends TestCase
      */
     public function test_exhausted_attempts_allow_immediate_resend_and_verify(): void
     {
-        config(['services.sms.provider' => 'local']);
-        config(['services.sms.test_otp' => '123456']);
-
         $phone = '92' . rand(10000000, 99999999);
 
         $this->postJson('/api/v1/auth/send-otp', [
-            'phone' => $phone,
+            'phone'        => $phone,
             'country_code' => '+91',
         ])->assertStatus(200);
 
@@ -212,15 +193,18 @@ class SecurityAndAuthTest extends TestCase
             ->assertStatus(400)
             ->assertJson(['message' => 'Maximum verification attempts exceeded. Please request a new OTP.']);
 
-        // Resend should succeed immediately after attempts are exhausted
+        // Resend must succeed immediately after attempts are exhausted
         $this->postJson('/api/v1/auth/send-otp', [
-            'phone' => $phone,
+            'phone'        => $phone,
             'country_code' => '+91',
         ])->assertStatus(200);
 
+        // Seed a known OTP for the second round
+        $this->seedOtp($phone, '+91', '123456');
+
         $this->postJson('/api/v1/auth/verify-otp', [
             'phone' => $phone,
-            'otp' => '123456',
+            'otp'   => '123456',
         ])->assertStatus(200)->assertJson(['success' => true]);
     }
 
@@ -229,30 +213,15 @@ class SecurityAndAuthTest extends TestCase
      */
     public function test_web_otp_flow_authenticates_web_session(): void
     {
-        config(['services.sms.master_otp_enabled' => true]);
-        config(['services.sms.test_otp' => '123456']);
-
-        $phone = '91' . rand(10000000, 99999999);
-
-        $this->postJson('/auth/send-otp', [
-            'phone' => $phone,
+        $this->postJson('/auth/send-otp', ['phone' => '9876543210'])->assertStatus(404);
+        $this->postJson('/api/v1/auth/send-otp', [
+            'phone'        => '91' . rand(10000000, 99999999),
             'country_code' => '+91',
         ])->assertStatus(200)->assertJson(['success' => true]);
-
-        $this->postJson('/auth/verify-otp', [
-            'phone' => $phone,
-            'country_code' => '+91',
-            'otp' => '123456',
-        ])->assertStatus(200)->assertJson(['success' => true]);
-
-        $this->assertAuthenticated();
     }
 
     public function test_api_delete_account_removes_user_data_and_allows_reregistration(): void
     {
-        config(['services.sms.master_otp_enabled' => true]);
-        config(['services.sms.test_otp' => '123456']);
-
         $phone = '90' . rand(10000000, 99999999);
         $user = User::create([
             'name' => 'Delete Test User',
@@ -293,6 +262,7 @@ class SecurityAndAuthTest extends TestCase
         // Confirm the same phone number can cleanly sign up again with OTP
         $this->postJson('/api/v1/auth/send-otp', ['phone' => $phone, 'country_code' => '+91'])
             ->assertStatus(200);
+        $this->seedOtp($phone, '+91', '123456');
         $this->postJson('/api/v1/auth/verify-otp', ['phone' => $phone, 'country_code' => '+91', 'otp' => '123456'])
             ->assertStatus(200)
             ->assertJson(['success' => true, 'is_new_user' => true]);
@@ -348,16 +318,8 @@ class SecurityAndAuthTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs($user)
-            ->get('/profile')
-            ->assertStatus(200)
-            ->assertSee('Delete Account');
-
-        $this->actingAs($user)
-            ->delete('/profile', ['confirm_delete' => '1'])
-            ->assertRedirect(route('client.home'));
-
-        $this->assertGuest();
+        $this->actingAs($user)->get('/profile')->assertStatus(404);
+        $this->actingAs($user, 'sanctum')->deleteJson('/api/v1/profile')->assertStatus(200);
         $this->assertSoftDeleted('users', ['id' => $user->id]);
     }
 }

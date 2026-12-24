@@ -12,7 +12,13 @@ class AdminOnly
     {
         $user = $request->user();
 
-        if (!$user || !in_array($user->role, ['super_admin', 'content_manager', 'support', 'finance'])) {
+        if (!$user || !$user->is_active || !in_array($user->role, ['super_admin', 'content_manager', 'support', 'finance'], true)) {
+            if ($user && !$user->is_active && $request->hasSession()) {
+                \Illuminate\Support\Facades\Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
+
             if ($request->expectsJson()) {
                 return response()->json([
                     'success' => false,

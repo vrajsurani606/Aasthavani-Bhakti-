@@ -28,7 +28,7 @@
 
     <div class="flex items-start justify-between gap-2 min-w-0">
         <div class="min-w-0 flex-1">
-            <div class="card-title cursor-pointer" data-play-track='@json($serialized)'>{{ $track->title }}</div>
+            <div class="card-title cursor-pointer" role="button" tabindex="0" data-play-track='@json($serialized)'>{{ $track->title }}</div>
             <div class="card-meta">
                 @if(!empty($serialized['artist_slug']))
                     <a href="{{ route('client.artists.show', $serialized['artist_slug']) }}" class="text-ink-muted hover:text-accent no-underline">{{ $serialized['artist'] }}</a>

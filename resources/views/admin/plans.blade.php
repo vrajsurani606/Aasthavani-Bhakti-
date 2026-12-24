@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', __('Plans') . ' — ' . __('Bhakti Stream'))
+@section('title', __('Plans') . ' — ' . 'Aasthavani Admin')
 @section('header_title', __('Plans'))
 
 @section('content')
@@ -67,7 +67,7 @@
                         <td>
                             @if($p->trial_duration_days)
                                 <span class="status-pill status-active" style="font-size: 0.68rem;">
-                                    ₹{{ number_format($p->trial_price ?? 5) }} / {{ $p->trial_duration_days }}d
+                                    ₹{{ number_format($p->trial_price ?? 3) }} / {{ $p->trial_duration_days }}d
                                 </span>
                             @else
                                 <span style="color: var(--text-muted); font-size: 0.78rem;">-</span>
@@ -86,12 +86,12 @@
                         <td>
                             <div class="table-action-group" style="justify-content: center;">
                                 <!-- View Plan Modal Trigger -->
-                                <button type="button" class="action-btn action-btn-view" title="{{ __('View') }}" onclick='viewPlanModal({!! json_encode($p) !!})'>
+                                <button type="button" class="action-btn action-btn-view" title="{{ __('View') }}" onclick='viewPlanModal({!! json_encode($p, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) !!})'>
                                     <i class="fa-solid fa-eye"></i>
                                 </button>
 
                                 <!-- Edit Plan Modal Trigger -->
-                                <button type="button" class="action-btn action-btn-edit" title="{{ __('Edit') }}" onclick='editPlanModal({!! json_encode($p) !!})'>
+                                <button type="button" class="action-btn action-btn-edit" title="{{ __('Edit') }}" onclick='editPlanModal({!! json_encode($p, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) !!})'>
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
 
@@ -148,7 +148,7 @@
                 <div class="admin-form-row">
                     <div>
                         <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">{{ __('Duration') }} (Days) *</label>
-                        <input type="number" name="duration_days" value="30" required style="width: 100%;">
+                        <input type="number" name="duration_days" value="90" required style="width: 100%;">
                     </div>
                     <div>
                         <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">Trial Days</label>
@@ -158,9 +158,21 @@
                 <div class="admin-form-row">
                     <div>
                         <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">Trial Price (₹)</label>
-                        <input type="number" step="0.01" name="trial_price" value="5.00" style="width: 100%;">
+                        <input type="number" step="0.01" name="trial_price" value="3.00" style="width: 100%;">
                     </div>
-                    <div></div>
+                    <div>
+                        <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">Billing Interval</label>
+                        <select name="billing_interval" style="width: 100%;">
+                            <option value="quarterly" selected>Quarterly (3 Months / 90d)</option>
+                            <option value="monthly">Monthly (30d)</option>
+                            <option value="yearly">Yearly (365d)</option>
+                            <option value="trial">Trial Only</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="margin-bottom: 1.1rem;">
+                    <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">Razorpay Plan ID (Optional)</label>
+                    <input type="text" name="razorpay_plan_id" placeholder="plan_..." style="width: 100%; font-family: monospace;">
                 </div>
 
                 <div class="admin-form-row">
@@ -232,7 +244,19 @@
                         <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">Trial Price (₹)</label>
                         <input type="number" step="0.01" name="trial_price" id="editPlanTrialPrice" style="width: 100%;">
                     </div>
-                    <div></div>
+                    <div>
+                        <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">Billing Interval</label>
+                        <select name="billing_interval" id="editPlanInterval" style="width: 100%;">
+                            <option value="quarterly">Quarterly (3 Months / 90d)</option>
+                            <option value="monthly">Monthly (30d)</option>
+                            <option value="yearly">Yearly (365d)</option>
+                            <option value="trial">Trial Only</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="margin-bottom: 1.1rem;">
+                    <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">Razorpay Plan ID (Optional)</label>
+                    <input type="text" name="razorpay_plan_id" id="editPlanRazorpayId" placeholder="plan_..." style="width: 100%; font-family: monospace;">
                 </div>
 
                 <div class="admin-form-row">
@@ -284,21 +308,21 @@
                 <div id="viewPlanPriceText" style="font-size: 1.5rem; font-weight: 800; color: var(--gold-primary); font-family: var(--font-heading); letter-spacing: -0.02em;"></div>
             </div>
 
-            <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 1rem; margin-bottom: 1.2rem;">
+            <div style="background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 1rem; margin-bottom: 1.2rem;">
                 <h5 style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; margin-bottom: 0.4rem; font-weight: 700;">{{ __('Description') }}</h5>
                 <p id="viewPlanDesc" style="font-size: 0.85rem; color: var(--text-body); line-height: 1.6;"></p>
             </div>
 
             <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem; border-top: 1px solid var(--border-subtle); padding-top: 0.8rem; text-align: center;">
-                <div style="background: rgba(255,255,255,0.02); padding: 0.6rem; border-radius: 8px;">
+                <div style="background: var(--bg-input); padding: 0.6rem; border-radius: 8px;">
                     <div style="font-size: 0.7rem; color: var(--text-muted);">{{ __('Duration') }}</div>
                     <strong id="viewPlanDurationText" style="color: var(--text-heading); font-size: 0.85rem;"></strong>
                 </div>
-                <div style="background: rgba(255,255,255,0.02); padding: 0.6rem; border-radius: 8px;">
+                <div style="background: var(--bg-input); padding: 0.6rem; border-radius: 8px;">
                     <div style="font-size: 0.7rem; color: var(--text-muted);">Free Trial</div>
                     <strong id="viewPlanTrialText" style="color: var(--text-heading); font-size: 0.85rem;"></strong>
                 </div>
-                <div style="background: rgba(255,255,255,0.02); padding: 0.6rem; border-radius: 8px;">
+                <div style="background: var(--bg-input); padding: 0.6rem; border-radius: 8px;">
                     <div style="font-size: 0.7rem; color: var(--text-muted);">{{ __('Screens') }}</div>
                     <strong id="viewPlanDevicesText" style="color: var(--text-heading); font-size: 0.85rem;"></strong>
                 </div>
@@ -320,7 +344,9 @@
         document.getElementById('editPlanPrice').value = plan.price || 0;
         document.getElementById('editPlanDuration').value = plan.duration_days || 30;
         document.getElementById('editPlanTrial').value = plan.trial_duration_days || 0;
-        document.getElementById('editPlanTrialPrice').value = plan.trial_price ?? 5;
+        document.getElementById('editPlanTrialPrice').value = plan.trial_price ?? 3;
+        document.getElementById('editPlanInterval').value = plan.billing_interval || 'quarterly';
+        document.getElementById('editPlanRazorpayId').value = plan.razorpay_plan_id || '';
         document.getElementById('editPlanDevices').value = plan.max_devices || 1;
         document.getElementById('editPlanBadge').value = plan.badge || '';
         document.getElementById('editPlanDescription').value = plan.description || '';
@@ -336,9 +362,14 @@
         document.getElementById('viewPlanTrialText').innerText = (plan.trial_duration_days || 0) + ' days';
         document.getElementById('viewPlanDevicesText').innerText = (plan.max_devices || 1) + ' screen';
 
-        document.getElementById('viewPlanBadgeWrap').innerHTML = plan.badge
-            ? '<span class="status-pill status-warning">' + plan.badge + '</span>'
-            : '';
+        const badgeWrap = document.getElementById('viewPlanBadgeWrap');
+        badgeWrap.textContent = '';
+        if (plan.badge) {
+            const pill = document.createElement('span');
+            pill.className = 'status-pill status-warning';
+            pill.textContent = String(plan.badge);
+            badgeWrap.appendChild(pill);
+        }
 
         openModal('viewPlanModal');
     }

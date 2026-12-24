@@ -8,6 +8,7 @@ class PaymentWebhook extends Model
 {
     protected $fillable = [
         'gateway',
+        'event_id',
         'merchant_order_id',
         'merchant_subscription_id',
         'event',

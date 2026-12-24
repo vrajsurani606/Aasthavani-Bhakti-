@@ -26,15 +26,24 @@ class User extends Authenticatable
         'gender',
         'country',
         'language_preference',
+        'favorite_deity',
+        'referral_code',
+        'referred_by_user_id',
         'role',
         'avatar',
         'is_active',
         'suspended_at',
+        'two_factor_enabled',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+        'two_factor_confirmed_at',
     ];
 
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
 
     protected function casts(): array
@@ -42,8 +51,12 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'suspended_at' => 'datetime',
+            'two_factor_confirmed_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'two_factor_enabled' => 'boolean',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
         ];
     }
 
@@ -60,13 +73,17 @@ class User extends Authenticatable
     public function activeSubscription(): HasOne
     {
         return $this->hasOne(Subscription::class)
-            ->whereIn('status', ['active', 'trial'])
+            ->whereIn('status', ['active', 'trial', 'cancelled'])
             ->where('ends_at', '>', now())
             ->latestOfMany();
     }
 
     public function hasActiveSubscription(): bool
     {
+        if (! $this->is_active) {
+            return false;
+        }
+
         // Admin roles always have access
         if (in_array($this->role, ['super_admin', 'content_manager'])) {
             return true;

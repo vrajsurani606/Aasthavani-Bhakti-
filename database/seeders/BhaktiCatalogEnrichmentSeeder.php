@@ -204,10 +204,10 @@ class BhaktiCatalogEnrichmentSeeder extends Seeder
 
         // 3. Seed Enriched Albums & Audio Tracks Across All Deities & Formats
         $audioUrls = [
-            'om' => 'https://ia800201.us.archive.org/12/items/OmChantingMeditation_201610/Om%20Chanting%20Meditation.mp3',
-            'gayatri' => 'https://ia800705.us.archive.org/24/items/GayatriMantra108TimesByAnuradhaPaudwal/Gayatri%20Mantra%20108%20times%20by%20Anuradha%20Paudwal.mp3',
-            'maha' => 'https://ia800301.us.archive.org/15/items/MahaMrityunjayaMantra108Times_201610/Maha%20Mrityunjaya%20Mantra%20108%20Times.mp3',
-            'hanuman' => 'https://ia800501.us.archive.org/11/items/HanumanChalisa_201610/Hanuman%20Chalisa.mp3',
+            'om' => 'audio/om-meditation.wav',
+            'gayatri' => 'audio/gayatri-tanpura.wav',
+            'maha' => 'audio/morning-aarti-bells.wav',
+            'hanuman' => 'audio/hanuman-chalisa-chime.wav',
         ];
 
         $albumsData = [
@@ -507,9 +507,9 @@ class BhaktiCatalogEnrichmentSeeder extends Seeder
 
         // 4. Enrich Video Series & Episodes (Music Videos, Darshan, Kirtan, Mantra Videos)
         $sampleVideos = [
-            'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-            'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-            'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
+            'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+            'https://www.w3schools.com/html/mov_bbb.mp4',
+            'https://media.w3.org/2010/05/sintel/trailer.mp4',
         ];
 
         $extraSeries = [

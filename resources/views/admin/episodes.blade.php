@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', __('Episodes') . ' — ' . __('Bhakti Stream'))
+@section('title', __('Episodes') . ' — ' . 'Aasthavani Admin')
 @section('header_title', __('Episodes'))
 
 @section('content')
@@ -20,10 +20,25 @@
         </div>
 
         <div style="display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap;">
+            <!-- Category Filter -->
+            <form method="GET" action="{{ route('admin.episodes') }}" style="display: flex; align-items: center; gap: 0.5rem;">
+                <select name="category_id" onchange="this.form.submit()" style="padding: 0.48rem 0.85rem; font-size: 0.82rem; border-radius: 8px;">
+                    <option value="">All Categories</option>
+                    @foreach($categories as $c)
+                        <option value="{{ $c->id }}" {{ (isset($categoryId) && $categoryId == $c->id) ? 'selected' : '' }}>
+                            {{ $c->name }}
+                        </option>
+                    @endforeach
+                </select>
+            </form>
+
             <!-- Series Filter -->
             <form method="GET" action="{{ route('admin.episodes') }}" style="display: flex; align-items: center; gap: 0.5rem;">
+                @if(isset($categoryId) && $categoryId)
+                    <input type="hidden" name="category_id" value="{{ $categoryId }}">
+                @endif
                 <select name="series_id" onchange="this.form.submit()" style="padding: 0.48rem 0.85rem; font-size: 0.82rem; border-radius: 8px;">
-                    <option value="">{{ __('Select Series') }}</option>
+                    <option value="">All Series</option>
                     @foreach($allSeries as $s)
                         <option value="{{ $s->id }}" {{ (request('series_id') == $s->id || (isset($seriesId) && $seriesId == $s->id)) ? 'selected' : '' }}>
                             {{ $s->title }}
@@ -31,6 +46,23 @@
                     @endforeach
                 </select>
             </form>
+
+            <!-- Media Type Filter (Video / Audio) -->
+            <form method="GET" action="{{ route('admin.episodes') }}" style="display: flex; align-items: center; gap: 0.5rem;">
+                @if(isset($categoryId) && $categoryId)<input type="hidden" name="category_id" value="{{ $categoryId }}">@endif
+                @if(isset($seriesId) && $seriesId)<input type="hidden" name="series_id" value="{{ $seriesId }}">@endif
+                <select name="media_type" onchange="this.form.submit()" style="padding: 0.48rem 0.85rem; font-size: 0.82rem; border-radius: 8px;">
+                    <option value="">All Types (Video &amp; Audio)</option>
+                    <option value="video" {{ (isset($mediaType) && $mediaType === 'video') ? 'selected' : '' }}>Video Only</option>
+                    <option value="audio" {{ (isset($mediaType) && $mediaType === 'audio') ? 'selected' : '' }}>Audio Only</option>
+                </select>
+            </form>
+
+            @if((isset($seriesId) && $seriesId) || (isset($categoryId) && $categoryId) || (isset($mediaType) && $mediaType))
+                <a href="{{ route('admin.episodes') }}" class="btn-outline" style="padding: 0.45rem 0.8rem; font-size: 0.8rem; text-decoration: none; color: var(--text-heading); border-color: var(--border-subtle);">
+                    <i class="fa-solid fa-xmark"></i> Reset Filter
+                </a>
+            @endif
 
             <div class="table-search-box">
                 <i class="fa-solid fa-magnifying-glass"></i>
@@ -74,7 +106,7 @@
                                 {{ $ep->title }}
                             </strong>
                             <div style="font-size: 0.75rem; color: var(--gold-primary); margin-top: 2px;">
-                                {{ $ep->series->title ?? 'કથા' }}
+                                {{ $ep->series->title ?? 'Katha' }}
                             </div>
                         </td>
                         <td>
@@ -89,6 +121,9 @@
                             </span>
                         </td>
                         <td>
+                            <span class="status-pill {{ ($ep->media_type ?? 'video') === 'audio' ? 'status-info' : 'status-warning' }}" style="font-size: 0.68rem; margin-right: 4px;">
+                                {{ strtoupper($ep->media_type ?? 'video') }}
+                            </span>
                             @if($ep->is_premium)
                                 <span class="status-pill status-warning" style="font-size: 0.7rem;">VIP</span>
                             @else
@@ -98,19 +133,20 @@
                         <td>
                             <div class="table-action-group" style="justify-content: center;">
                                 <!-- View Modal Trigger -->
-                                <button type="button" class="action-btn action-btn-view" title="{{ __('View') }}" onclick='viewEpisodeModal({!! json_encode($ep) !!})'>
+                                <button type="button" class="action-btn action-btn-view" title="{{ __('View') }}" onclick='viewEpisodeModal({!! json_encode($ep, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) !!})'>
                                     <i class="fa-solid fa-eye"></i>
                                 </button>
 
                                 <!-- Edit Modal Trigger -->
-                                <button type="button" class="action-btn action-btn-edit" title="{{ __('Edit') }}" onclick='editEpisodeModal({!! json_encode($ep) !!})'>
+                                <button type="button" class="action-btn action-btn-edit" title="{{ __('Edit') }}" onclick='editEpisodeModal({!! json_encode($ep, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) !!})'>
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
 
-                                <!-- Live Watch Link -->
-                                <a href="{{ route('client.watch', $ep->id) }}" target="_blank" class="action-btn action-btn-play" title="{{ __('Watch') }}">
+                                @if($ep->video_url)
+                                <a href="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl($ep->video_url) }}" target="_blank" class="action-btn action-btn-play" title="{{ __('Watch') }}">
                                     <i class="fa-solid fa-play"></i>
                                 </a>
+                                @endif
 
                                 <!-- Delete Form -->
                                 <form action="{{ route('admin.episodes.delete', $ep->id) }}" method="POST" onsubmit="return confirm('{{ __('Delete Confirm') }}');" style="display: inline;">
@@ -160,8 +196,15 @@
                         <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">{{ __('Series') }} *</label>
                         <select name="series_id" required style="width: 100%;">
                             @foreach($allSeries as $s)
-                                <option value="{{ $s->id }}">{{ $s->title }}</option>
+                                <option value="{{ $s->id }}" {{ (isset($seriesId) && $seriesId == $s->id) ? 'selected' : '' }}>{{ $s->title }}</option>
                             @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">Media Type *</label>
+                        <select name="media_type" required style="width: 100%;">
+                            <option value="video" {{ (isset($mediaType) && $mediaType === 'video') ? 'selected' : '' }}>Video Episode</option>
+                            <option value="audio" {{ (isset($mediaType) && $mediaType === 'audio') ? 'selected' : '' }}>Audio Episode</option>
                         </select>
                     </div>
                     <div>
@@ -240,6 +283,13 @@
                         </select>
                     </div>
                     <div>
+                        <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">Media Type *</label>
+                        <select name="media_type" id="editEpisodeMediaType" required style="width: 100%;">
+                            <option value="video">Video Episode</option>
+                            <option value="audio">Audio Episode</option>
+                        </select>
+                    </div>
+                    <div>
                         <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">{{ __('Order') }} (Number) *</label>
                         <input type="number" name="episode_number" id="editEpisodeNumber" required style="width: 100%;">
                     </div>
@@ -312,7 +362,7 @@
                 </div>
             </div>
 
-            <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 1rem; margin-bottom: 1.2rem;">
+            <div style="background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 1rem; margin-bottom: 1.2rem;">
                 <h5 style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; margin-bottom: 0.4rem; font-weight: 700;">{{ __('Description') }}</h5>
                 <p id="viewEpisodeDescText" style="font-size: 0.85rem; color: var(--text-body); line-height: 1.6;"></p>
             </div>
@@ -344,6 +394,7 @@
     function editEpisodeModal(ep) {
         document.getElementById('editEpisodeForm').action = "/admin/episodes/" + ep.id;
         document.getElementById('editEpisodeSeries').value = ep.series_id || '';
+        document.getElementById('editEpisodeMediaType').value = ep.media_type || 'video';
         document.getElementById('editEpisodeNumber').value = ep.episode_number || 1;
         document.getElementById('editEpisodeTitle').value = ep.title || '';
         document.getElementById('editEpisodeDuration').value = ep.duration_seconds || 0;

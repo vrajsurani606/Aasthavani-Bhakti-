@@ -9,6 +9,7 @@ use App\Services\Subscription\EntitlementService;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
 class SubscriptionController extends Controller
@@ -25,11 +26,17 @@ class SubscriptionController extends Controller
     /**
      * Get active subscription plans
      */
-    public function plans(): JsonResponse
+    public function plans(Request $request): JsonResponse
     {
+        $user = $request->user('sanctum');
+        $eligible = $user ? $this->entitlementService->isEligibleForIntroTrial($user) : true;
         $plans = Plan::where('is_active', true)
             ->orderBy('display_order')
-            ->get();
+            ->get()
+            ->map(function (Plan $plan) use ($eligible) {
+                $plan->setAttribute('trial_eligible', $eligible);
+                return $plan;
+            });
 
         return response()->json([
             'success' => true,
@@ -76,8 +83,15 @@ class SubscriptionController extends Controller
         try {
             $user = $request->user();
             $plan = $request->filled('plan_id')
-                ? Plan::findOrFail($request->input('plan_id'))
+                ? Plan::where('is_active', true)->findOrFail($request->input('plan_id'))
                 : Plan::where('is_active', true)->orderBy('display_order')->firstOrFail();
+
+            if ((float) $plan->trial_price > 0) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Introductory trial requires checkout payment verification.',
+                ], 402);
+            }
 
             $subscription = $this->entitlementService->activateFreeTrial($user, $plan);
 
@@ -95,26 +109,38 @@ class SubscriptionController extends Controller
     }
 
     /**
-     * Initiate checkout order for the VIP Membership plan (₹5 1-day trial -> ₹599/month)
+     * Initiate checkout order for the VIP Membership plan (₹3 1-day trial -> ₹699 every 3 months)
      */
     public function checkout(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'plan_id' => 'nullable|exists:plans,id',
-            'mode' => 'nullable|in:auto,trial,monthly',
+            'plan_id'        => 'nullable|exists:plans,id',
+            'mode'           => 'nullable|in:auto,trial,quarterly,monthly,recurring',
+            // F-14 FIX: terms_accepted is required and must be explicitly true — no default.
+            'terms_accepted' => 'required|boolean|accepted',
         ]);
 
         if ($validator->fails()) {
-            return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+                'errors'  => $validator->errors(),
+            ], 422);
         }
 
         try {
             $user = $request->user();
             $plan = $request->filled('plan_id')
-                ? Plan::findOrFail($request->input('plan_id'))
+                ? Plan::where('is_active', true)->findOrFail($request->input('plan_id'))
                 : Plan::where('is_active', true)->orderBy('display_order')->firstOrFail();
 
-            $order = $this->razorpayService->createOrder($user, $plan, $request->input('mode', 'auto'));
+            $order = $this->razorpayService->createOrder(
+                $user,
+                $plan,
+                $request->input('mode', 'auto'),
+                // F-14 FIX: terms_accepted is now required:accepted above — always true here.
+                true
+            );
 
             return response()->json([
                 'success' => true,
@@ -168,10 +194,34 @@ class SubscriptionController extends Controller
     public function cancel(Request $request): JsonResponse
     {
         $user = $request->user();
-        $subscription = $this->entitlementService->getActiveSubscription($user);
+        $subscription = \App\Models\Subscription::with('plan')
+            ->where('user_id', $user->id)
+            ->whereIn('status', ['active', 'trial', 'past_due', 'cancelled'])
+            ->latest('id')
+            ->first();
 
-        if (!$subscription) {
+        if (! $subscription || ($subscription->ends_at && $subscription->ends_at->isPast() && $subscription->status !== 'past_due')) {
             return response()->json(['success' => false, 'message' => 'No active subscription found.'], 404);
+        }
+
+        if ($subscription->status === 'cancelled') {
+            return response()->json([
+                'success' => true,
+                'message' => 'Subscription is already cancelled. Access remains valid until ' . ($subscription->ends_at?->toFormattedDateString() ?? 'period end'),
+                'data' => [
+                    'id' => $subscription->id,
+                    'status' => $subscription->status,
+                    'auto_renew' => (bool) $subscription->auto_renew,
+                    'cancelled_at' => $subscription->cancelled_at?->toIso8601String(),
+                    'ends_at' => $subscription->ends_at?->toIso8601String(),
+                ],
+            ]);
+        }
+
+        try {
+            $this->razorpayService->cancelGatewaySubscription($subscription);
+        } catch (Exception $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 502);
         }
 
         $subscription->update([
@@ -189,7 +239,14 @@ class SubscriptionController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Subscription cancelled. You retain access until ' . $subscription->ends_at->toFormattedDateString(),
+            'message' => 'Subscription cancelled. You retain access until ' . ($subscription->ends_at?->toFormattedDateString() ?? 'period end'),
+            'data' => [
+                'id' => $subscription->id,
+                'status' => $subscription->status,
+                'auto_renew' => (bool) $subscription->auto_renew,
+                'cancelled_at' => $subscription->cancelled_at?->toIso8601String(),
+                'ends_at' => $subscription->ends_at?->toIso8601String(),
+            ],
         ]);
     }
 
@@ -211,20 +268,22 @@ class SubscriptionController extends Controller
      */
     public function webhook(Request $request): JsonResponse
     {
-        $rawPayload = $request->getContent();
-        if ($rawPayload === '' || ! str_starts_with(trim($rawPayload), '{')) {
+        $rawPayload = (string) $request->getContent();
+        $headers = [
+            'razorpay_signature' => (string) $request->header('X-Razorpay-Signature', ''),
+            'event_id' => (string) $request->header('X-Razorpay-Event-Id', ''),
+            'authorization' => (string) $request->header('Authorization', ''),
+            'x_verify' => (string) ($request->header('X-VERIFY') ?: $request->header('X-Verify', '')),
+        ];
+
+        // Normalize PhonePe base64 wrapper when no Razorpay signature is present and body is form-encoded or empty
+        if ($headers['razorpay_signature'] === '' && ($rawPayload === '' || ! str_starts_with(ltrim($rawPayload), '{'))) {
             if ($request->has('response')) {
                 $rawPayload = json_encode(['response' => $request->input('response')]);
             } elseif (! empty($request->all())) {
                 $rawPayload = json_encode($request->all());
             }
         }
-
-        $headers = [
-            'razorpay_signature' => (string) $request->header('X-Razorpay-Signature', ''),
-            'authorization' => (string) $request->header('Authorization', ''),
-            'x_verify' => (string) ($request->header('X-VERIFY') ?: $request->header('X-Verify', '')),
-        ];
 
         try {
             $result = $this->razorpayService->handleWebhookRequest($rawPayload, $headers);
@@ -233,7 +292,9 @@ class SubscriptionController extends Controller
 
             return response()->json($result, $httpStatus);
         } catch (Exception $e) {
-            return response()->json(['success' => false, 'error' => $e->getMessage()], 400);
+            // F-16 FIX: Never return internal error details to callers — log internally only.
+            Log::warning('Webhook processing error', ['message' => $e->getMessage()]);
+            return response()->json(['success' => false, 'message' => 'Bad request.'], 400);
         }
     }
 }

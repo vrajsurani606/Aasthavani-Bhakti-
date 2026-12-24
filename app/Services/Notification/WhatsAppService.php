@@ -164,7 +164,7 @@ class WhatsAppService
             'Admin Test Devotee',
             'Aasthavani VIP Pass',
             now()->addDay()->format('d M Y'),
-            '₹5.00',
+            '₹3.00',
             'TEST_' . strtoupper(substr(md5((string) microtime(true)), 0, 8)),
         ], $config, ['test' => true]);
     }
@@ -192,21 +192,20 @@ class WhatsAppService
             }
         }
 
-        Log::info('WhatsApp order template queued in log mode (provider credentials not set)', array_merge($context, [
-            'to' => $recipient,
+        $maskedRecipient = str_repeat('*', max(0, strlen($recipient) - 4)) . substr($recipient, -4);
+        Log::info('WhatsApp order template queued in log mode (provider credentials not set)', [
+            'to' => $maskedRecipient,
             'provider' => $config['provider'],
             'template_name' => $config['template_name'],
             'language' => $config['language'],
-            'parameters' => $parameters,
-        ]));
+        ]);
 
         return [
             'status' => 'logged',
             'mode' => 'log',
-            'to' => $recipient,
+            'to' => $maskedRecipient,
             'template_name' => $config['template_name'],
             'language' => $config['language'],
-            'parameters' => $parameters,
             'sent_at' => now()->toIso8601String(),
         ];
     }
@@ -229,8 +228,6 @@ class WhatsAppService
             $hsmParams = [(string) ($parameters[0] ?? 'Devotee'), (string) ($parameters[4] ?? ($parameters[1] ?? ''))];
         } elseif ($templateName === 'order_completed_update') {
             $hsmParams = [(string) ($parameters[0] ?? 'Devotee'), (string) ($parameters[4] ?? ''), (string) ($parameters[1] ?? 'Plan Activated')];
-        } elseif (in_array($templateName, ['oreder_jyotishikaka_en', 'Jyotishi_kaka_order'], true)) {
-            $hsmParams = [(string) ($parameters[0] ?? 'Devotee'), (string) ($parameters[1] ?? 'Aasthavani VIP Pass')];
         } else {
             $hsmParams = array_values(array_map('strval', $parameters));
         }
@@ -353,11 +350,12 @@ class WhatsAppService
 
             if ($response->successful()) {
                 $messageId = $response->json('messages.0.id');
-                Log::info('WhatsApp order template delivered via Meta Cloud API', array_merge($context, [
-                    'to' => $recipient,
+                $maskedRecipient = str_repeat('*', max(0, strlen($recipient) - 4)) . substr($recipient, -4);
+                Log::info('WhatsApp order template delivered via Meta Cloud API', [
+                    'to' => $maskedRecipient,
                     'template_name' => $config['template_name'],
                     'message_id' => $messageId,
-                ]));
+                ]);
 
                 return [
                     'status' => 'sent',
@@ -370,17 +368,15 @@ class WhatsAppService
                 ];
             }
 
-            Log::warning('WhatsApp Cloud API returned an error', array_merge($context, [
-                'to' => $recipient,
+            Log::warning('WhatsApp Cloud API returned an error', [
                 'template_name' => $config['template_name'],
                 'http_status' => $response->status(),
-                'body' => $response->json() ?? $response->body(),
-            ]));
+            ]);
 
             return [
                 'status' => 'failed',
                 'mode' => 'cloud_api',
-                'to' => $recipient,
+                'to' => str_repeat('*', max(0, strlen($recipient) - 4)) . substr($recipient, -4),
                 'template_name' => $config['template_name'],
                 'language' => $config['language'],
                 'http_status' => $response->status(),
@@ -388,16 +384,15 @@ class WhatsAppService
                 'attempted_at' => now()->toIso8601String(),
             ];
         } catch (Throwable $e) {
-            Log::error('WhatsApp Cloud API exception', array_merge($context, [
-                'to' => $recipient,
+            Log::error('WhatsApp Cloud API exception', [
                 'template_name' => $config['template_name'],
                 'error' => $e->getMessage(),
-            ]));
+            ]);
 
             return [
                 'status' => 'failed',
                 'mode' => 'cloud_api',
-                'to' => $recipient,
+                'to' => str_repeat('*', max(0, strlen($recipient) - 4)) . substr($recipient, -4),
                 'template_name' => $config['template_name'],
                 'error' => $e->getMessage(),
                 'attempted_at' => now()->toIso8601String(),

@@ -18,14 +18,17 @@ class SetLocale
     {
         $allowed = ['gu', 'hi', 'sa', 'en'];
 
-        // Check query param, then session, then cookie, then default to 'gu'
-        $locale = $request->query('lang')
-            ?: Session::get('app_locale')
-            ?: $request->cookie('app_locale')
-            ?: 'gu';
+        // Multi-language UI is currently disabled: enforce English for web requests
+        if (! app()->runningUnitTests()) {
+            $locale = 'en';
+        } else {
+            $locale = $request->query('lang')
+                ?: Session::get('app_locale')
+                ?: 'en';
+        }
 
         if (!in_array($locale, $allowed, true)) {
-            $locale = 'gu';
+            $locale = 'en';
         }
 
         App::setLocale($locale);

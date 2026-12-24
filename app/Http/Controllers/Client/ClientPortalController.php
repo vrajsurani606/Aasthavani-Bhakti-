@@ -11,6 +11,7 @@ use App\Models\Category;
 use App\Models\Episode;
 use App\Models\Favorite;
 use App\Models\HomeSection;
+use App\Models\LiveReminder;
 use App\Models\LiveStream;
 use App\Models\Plan;
 use App\Models\PlaybackHistory;
@@ -72,6 +73,18 @@ class ClientPortalController extends Controller
                 : 'images/art/aarti-thali.jpg',
         };
 
+        $user = Auth::user();
+        $isLocked = (bool) $track->is_premium && (! $user || ! app(EntitlementService::class)->canAccessAudio($user, $track));
+        $audioUrl = null;
+        if (! $isLocked) {
+            if ($track->is_premium) {
+                $expiry = max(5, (int) (\App\Models\AppSetting::get('stream_expiry_minutes') ?: config('services.stream.expiry_minutes', 30)));
+                $audioUrl = app(\App\Services\Security\CryptoService::class)->generateSignedStreamUrl('audio', $track->id, $user?->id, $expiry);
+            } else {
+                $audioUrl = $track->audio_url;
+            }
+        }
+
         return [
             'id' => $track->id,
             'title' => $track->title,
@@ -81,12 +94,13 @@ class ClientPortalController extends Controller
             'album' => $track->album?->title,
             'album_slug' => $track->album?->slug,
             'thumbnail' => self::mediaUrl($rawThumb, $fallback),
-            'audio_url' => $track->audio_url,
+            'audio_url' => $audioUrl,
             'duration_seconds' => (int) $track->duration_seconds,
             'lyrics' => $track->lyrics,
             'deity_slug' => $track->deity_slug,
             'sub_type' => $track->sub_type,
             'is_premium' => (bool) $track->is_premium,
+            'is_locked' => $isLocked,
         ];
     }
 
@@ -302,6 +316,30 @@ class ClientPortalController extends Controller
         return view('client.live', compact('activeLive', 'scheduled', 'streams'));
     }
 
+    public function remindLiveStream(Request $request, int $id): JsonResponse
+    {
+        if (! Auth::check()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please login with OTP first to save live aarti reminders.',
+            ], 401);
+        }
+
+        $stream = LiveStream::where('is_active', true)->findOrFail($id);
+
+        $reminder = LiveReminder::firstOrCreate(
+            ['user_id' => Auth::id(), 'live_stream_id' => $stream->id],
+            ['reminded_at' => $stream->next_aarti_at]
+        );
+
+        return response()->json([
+            'success' => true,
+            'reminded' => true,
+            'reminder_id' => $reminder->id,
+            'message' => "Reminder saved for {$stream->temple_name}",
+        ]);
+    }
+
     public function videos(Request $request)
     {
         $subType = $request->query('type');
@@ -311,7 +349,10 @@ class ClientPortalController extends Controller
             $query->where('sub_type', $subType);
         }
 
-        $episodes = $query->orderByDesc('views_count')->paginate(16)->withQueryString();
+        $episodes = $query->whereHas('series', fn ($q) => $q->where('status', 'published'))
+            ->orderByDesc('views_count')
+            ->paginate(16)
+            ->withQueryString();
         $seriesList = Series::where('status', 'published')->with(['category', 'artist'])->withCount('episodes')->latest()->get();
 
         return view('client.videos', compact('episodes', 'seriesList', 'subType'));
@@ -319,7 +360,7 @@ class ClientPortalController extends Controller
 
     public function seriesDetail(int $id)
     {
-        $series = Series::with([
+        $series = Series::where('status', 'published')->with([
             'category',
             'artist',
             'episodes' => fn ($q) => $q->where('status', 'published')->orderBy('episode_number'),
@@ -330,10 +371,14 @@ class ClientPortalController extends Controller
 
     public function watch(int $id)
     {
-        $episode = Episode::with(['series.episodes' => fn ($q) => $q->where('status', 'published')->orderBy('episode_number'), 'series.category'])->findOrFail($id);
+        $episode = Episode::where('status', 'published')
+            ->whereHas('series', fn ($q) => $q->where('status', 'published'))
+            ->with(['series.episodes' => fn ($q) => $q->where('status', 'published')->orderBy('episode_number'), 'series.category'])
+            ->findOrFail($id);
         $episode->increment('views_count');
 
         $relatedEpisodes = Episode::where('status', 'published')
+            ->whereHas('series', fn ($q) => $q->where('status', 'published'))
             ->where('id', '!=', $episode->id)
             ->with('series')
             ->orderByDesc('views_count')
@@ -379,6 +424,9 @@ class ClientPortalController extends Controller
         }
 
         $artist = Artist::findOrFail($id);
+        if (! $artist->is_active) {
+            return response()->json(['success' => false, 'message' => 'Artist not active.'], 404);
+        }
         $existing = ArtistFollow::where('user_id', Auth::id())->where('artist_id', $artist->id)->first();
 
         if ($existing) {
@@ -408,6 +456,7 @@ class ClientPortalController extends Controller
     public function albumDetail(string $slug)
     {
         $album = AudioAlbum::where('slug', $slug)
+            ->where('status', 'published')
             ->with(['artist', 'category', 'tracks' => fn ($q) => $q->where('status', 'published')->with(['artist', 'album', 'category'])])
             ->firstOrFail();
 
@@ -441,7 +490,7 @@ class ClientPortalController extends Controller
             ->with(['user', 'tracks' => fn ($q) => $q->where('status', 'published')->with(['artist', 'album', 'category'])])
             ->firstOrFail();
 
-        if (!$playlist->is_public && $playlist->user_id !== Auth::id()) {
+        if (! $playlist->is_public && (! Auth::check() || $playlist->user_id !== Auth::id())) {
             abort(403);
         }
 
@@ -468,7 +517,7 @@ class ClientPortalController extends Controller
             'title' => $data['title'],
             'slug' => Str::slug($data['title']) . '-' . Str::random(5),
             'description' => $data['description'] ?? null,
-            'cover_image' => 'https://images.unsplash.com/photo-1600100397608-f010f4439c36?w=800&auto=format&fit=crop&q=85',
+            'cover_image' => 'images/art/vedic-meditation.jpg',
             'is_public' => $request->boolean('is_public', true),
             'is_editorial' => false,
         ]);
@@ -482,7 +531,8 @@ class ClientPortalController extends Controller
 
     public function updatePlaylist(Request $request, int $id)
     {
-        $playlist = Playlist::where('id', $id)->where('user_id', Auth::id())->firstOrFail();
+        abort_unless(Auth::check(), 401);
+        $playlist = Playlist::where('id', $id)->whereNotNull('user_id')->where('user_id', Auth::id())->firstOrFail();
         $data = $request->validate([
             'title' => 'required|string|max:120',
             'description' => 'nullable|string|max:500',
@@ -500,7 +550,8 @@ class ClientPortalController extends Controller
 
     public function deletePlaylist(int $id)
     {
-        $playlist = Playlist::where('id', $id)->where('user_id', Auth::id())->firstOrFail();
+        abort_unless(Auth::check(), 401);
+        $playlist = Playlist::where('id', $id)->whereNotNull('user_id')->where('user_id', Auth::id())->firstOrFail();
         $playlist->delete();
 
         return redirect()->route('client.playlists')->with('success', 'Playlist deleted.');
@@ -512,7 +563,7 @@ class ClientPortalController extends Controller
             return response()->json(['success' => false, 'message' => 'Login required.'], 401);
         }
 
-        $playlist = Playlist::where('id', $id)->where('user_id', Auth::id())->firstOrFail();
+        $playlist = Playlist::where('id', $id)->whereNotNull('user_id')->where('user_id', Auth::id())->firstOrFail();
         $request->validate(['audio_track_id' => 'required|exists:audio_tracks,id']);
 
         $pos = ($playlist->tracks()->max('playlist_items.position') ?? 0) + 1;
@@ -523,7 +574,8 @@ class ClientPortalController extends Controller
 
     public function removeTrackFromPlaylist(int $id, int $trackId)
     {
-        $playlist = Playlist::where('id', $id)->where('user_id', Auth::id())->firstOrFail();
+        abort_unless(Auth::check(), 401);
+        $playlist = Playlist::where('id', $id)->whereNotNull('user_id')->where('user_id', Auth::id())->firstOrFail();
         $playlist->tracks()->detach($trackId);
 
         return back()->with('success', 'Track removed from playlist.');
@@ -544,18 +596,18 @@ class ClientPortalController extends Controller
             $playlists = $user->playlists()->withCount('tracks')->latest()->get();
 
             $favTrackIds = $user->favorites()->where('favoritable_type', 'audio_track')->pluck('favoritable_id');
-            $favoriteTracks = AudioTrack::whereIn('id', $favTrackIds)->with(['artist', 'album', 'category'])->get();
+            $favoriteTracks = AudioTrack::where('status', 'published')->whereIn('id', $favTrackIds)->with(['artist', 'album', 'category'])->get();
 
             $favAlbumIds = $user->favorites()->where('favoritable_type', 'audio_album')->pluck('favoritable_id');
-            $favoriteAlbums = AudioAlbum::whereIn('id', $favAlbumIds)->with('artist')->withCount('tracks')->get();
+            $favoriteAlbums = AudioAlbum::where('status', 'published')->whereIn('id', $favAlbumIds)->with('artist')->withCount('tracks')->get();
 
             $followedIds = $user->artistFollows()->pluck('artist_id');
-            $followedArtists = Artist::whereIn('id', $followedIds)->get();
+            $followedArtists = Artist::where('is_active', true)->whereIn('id', $followedIds)->get();
 
             $continueListening = $user->playbackProgress()
                 ->where('media_type', 'audio')
                 ->where('is_completed', false)
-                ->with(['audioTrack.artist', 'audioTrack.album'])
+                ->with(['audioTrack' => fn ($q) => $q->where('status', 'published')->with(['artist', 'album'])])
                 ->latest('updated_at')
                 ->limit(10)
                 ->get()
@@ -566,7 +618,7 @@ class ClientPortalController extends Controller
             $continueWatching = $user->playbackProgress()
                 ->where('media_type', 'episode')
                 ->where('is_completed', false)
-                ->with(['episode.series'])
+                ->with(['episode' => fn ($q) => $q->where('status', 'published')->whereHas('series', fn ($s) => $s->where('status', 'published'))->with('series')])
                 ->latest('updated_at')
                 ->limit(8)
                 ->get()
@@ -576,7 +628,7 @@ class ClientPortalController extends Controller
 
             $recentIds = $user->playbackHistory()->where('media_type', 'audio')->latest()->limit(20)->pluck('media_id')->unique()->take(12);
             if ($recentIds->isNotEmpty()) {
-                $byId = AudioTrack::whereIn('id', $recentIds)->with(['artist', 'album'])->get()->keyBy('id');
+                $byId = AudioTrack::where('status', 'published')->whereIn('id', $recentIds)->with(['artist', 'album'])->get()->keyBy('id');
                 $historyTracks = $recentIds->map(fn ($id) => $byId->get($id))->filter()->values();
             }
         }
@@ -661,6 +713,7 @@ class ClientPortalController extends Controller
                 ->get();
 
             $episodes = Episode::where('status', 'published')
+                ->whereHas('series', fn ($s) => $s->where('status', 'published'))
                 ->with('series')
                 ->where(fn ($sub) => $sub->where('title', 'like', $like)->orWhere('deity_slug', 'like', $like))
                 ->limit(12)
@@ -713,12 +766,20 @@ class ClientPortalController extends Controller
         $artists = Artist::where('is_active', true)
             ->where('name', 'like', $like)
             ->limit(4)
-            ->get(['id', 'name', 'slug', 'avatar']);
+            ->get(['id', 'name', 'slug', 'avatar'])
+            ->map(function (Artist $a) {
+                $a->setAttribute('avatar', self::mediaUrl($a->avatar, 'images/art/artist-male.jpg'));
+                return $a;
+            });
 
         $series = Series::where('status', 'published')
             ->where('title', 'like', $like)
             ->limit(4)
-            ->get(['id', 'title', 'thumbnail']);
+            ->get(['id', 'title', 'thumbnail'])
+            ->map(function (Series $s) {
+                $s->setAttribute('thumbnail', self::mediaUrl($s->thumbnail, 'images/art/ram-ayodhya.jpg'));
+                return $s;
+            });
 
         return response()->json([
             'tracks' => $tracks,
@@ -727,10 +788,10 @@ class ClientPortalController extends Controller
         ]);
     }
 
-    public function profile()
+    public function profile(EntitlementService $entitlementService)
     {
         $user = Auth::user();
-        $subscription = $user?->activeSubscription()->with('plan')->first();
+        $subscription = $user ? $entitlementService->getActiveSubscription($user) : null;
         $notifications = PushNotification::where('status', 'sent')
             ->when($user, fn ($q) => $q->where(fn ($sub) => $sub->where('target_type', 'all')->orWhere(fn ($i) => $i->where('target_type', 'individual')->where('target_user_id', $user->id))))
             ->latest('sent_at')
@@ -738,6 +799,33 @@ class ClientPortalController extends Controller
             ->get();
 
         return view('client.profile', compact('user', 'subscription', 'notifications'));
+    }
+
+    public function exportAccountData()
+    {
+        $user = Auth::user();
+        abort_unless($user, 401);
+
+        $payload = [
+            'exported_at' => now()->toIso8601String(),
+            'operator' => 'PARTH INFOTECH (Aasthavani)',
+            'profile' => $user->only(['id', 'name', 'phone_country_code', 'phone', 'email', 'language_preference', 'country', 'created_at']),
+            'subscriptions' => $user->subscriptions()->with('plan:id,name,slug,price,trial_price,billing_interval')->get(),
+            'payments' => \App\Models\PaymentTransaction::where('user_id', $user->id)->get(['invoice_number', 'sac_code', 'transaction_reference', 'amount', 'taxable_amount', 'gst_amount', 'cgst_amount', 'sgst_amount', 'currency', 'status', 'gateway', 'paid_at', 'refunded_amount', 'refund_reference', 'created_at']),
+            'playlists' => $user->playlists()->get(['id', 'title', 'is_public', 'created_at']),
+            'devices' => $user->devices()->get(['device_id', 'device_name', 'device_type', 'last_active_at']),
+            'favorites' => $user->favorites()->get(['favoritable_type', 'favoritable_id', 'created_at']),
+            'artist_follows' => $user->artistFollows()->with('artist:id,name,slug')->get(['artist_id', 'created_at']),
+            'live_reminders' => \App\Models\LiveReminder::where('user_id', $user->id)->with('liveStream:id,temple_name,slug')->get(['live_stream_id', 'reminded_at', 'created_at']),
+            'playback_progress' => $user->playbackProgress()->get(['media_type', 'media_id', 'position_seconds', 'total_seconds', 'is_completed', 'updated_at']),
+            'playback_history' => $user->playbackHistory()->latest()->limit(100)->get(['media_type', 'media_id', 'created_at']),
+            'search_history' => $user->searchHistories()->latest()->limit(100)->get(['query', 'created_at']),
+            'support_requests' => \App\Models\SupportRequest::where('user_id', $user->id)->get(['ticket_reference', 'subject', 'status', 'created_at']),
+        ];
+
+        return response()->json($payload, 200, [
+            'Content-Disposition' => 'attachment; filename="aasthavani-account-data.json"',
+        ]);
     }
 
     public function updateProfile(Request $request)
@@ -821,12 +909,18 @@ class ClientPortalController extends Controller
             return response()->json(['success' => false, 'message' => 'Please login with OTP first.'], 401);
         }
 
-        $plan = $request->filled('plan_id')
-            ? Plan::findOrFail($request->input('plan_id'))
+        $validated = $request->validate([
+            'plan_id' => 'nullable|integer|exists:plans,id',
+            'mode' => 'nullable|in:auto,trial,quarterly,monthly,recurring',
+            'terms_accepted' => 'required|accepted',
+        ]);
+
+        $plan = ! empty($validated['plan_id'])
+            ? Plan::where('is_active', true)->findOrFail($validated['plan_id'])
             : Plan::where('is_active', true)->orderBy('display_order')->firstOrFail();
 
         try {
-            $order = $razorpayService->createOrder($user, $plan, $request->input('mode', 'auto'));
+            $order = $razorpayService->createOrder($user, $plan, $validated['mode'] ?? 'auto');
             return response()->json(['success' => true, 'data' => $order]);
         } catch (Exception $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 400);
@@ -864,32 +958,44 @@ class ClientPortalController extends Controller
         }
     }
 
-    public function pricingCancel(Request $request, EntitlementService $entitlementService)
+    public function pricingCancel(Request $request, EntitlementService $entitlementService, RazorpayService $razorpayService)
     {
         $user = Auth::user();
         abort_unless($user, 401);
 
-        $sub = $entitlementService->getActiveSubscription($user);
-        if ($sub) {
-            $sub->update([
-                'status' => 'cancelled',
-                'cancelled_at' => now(),
-                'auto_renew' => false,
-            ]);
-            $sub->events()->create([
-                'user_id' => $user->id,
-                'event_type' => 'cancelled',
-                'payload' => ['reason' => 'Cancelled from web profile/pricing'],
-                'ip_address' => $request->ip(),
-            ]);
+        $sub = \App\Models\Subscription::where('user_id', $user->id)
+            ->whereIn('status', ['active', 'trial', 'past_due'])
+            ->latest('id')
+            ->first();
+
+        if (! $sub || ($sub->ends_at && $sub->ends_at->isPast() && $sub->status !== 'past_due')) {
+            return back()->with('error', 'No active or renewable VIP subscription found.');
         }
 
-        return back()->with('success', 'Your VIP membership has been cancelled.');
+        try {
+            $razorpayService->cancelGatewaySubscription($sub);
+        } catch (Exception $e) {
+            return back()->with('error', 'Could not cancel AutoPay mandate with payment gateway: ' . $e->getMessage());
+        }
+
+        $sub->update([
+            'status' => 'cancelled',
+            'cancelled_at' => now(),
+            'auto_renew' => false,
+        ]);
+        $sub->events()->create([
+            'user_id' => $user->id,
+            'event_type' => 'cancelled',
+            'payload' => ['reason' => 'Cancelled from web profile/pricing'],
+            'ip_address' => $request->ip(),
+        ]);
+
+        return back()->with('success', 'Your VIP membership has been cancelled. Auto-renewal is stopped and you retain access until your current period ends.');
     }
 
-    public function saveWebProgress(Request $request): JsonResponse
+    public function saveWebProgress(Request $request, EntitlementService $entitlementService): JsonResponse
     {
-        if (!Auth::check()) {
+        if (! Auth::check()) {
             return response()->json(['success' => false], 401);
         }
 
@@ -900,17 +1006,30 @@ class ClientPortalController extends Controller
             'total_seconds' => 'required|integer|min:0',
         ]);
 
+        $user = Auth::user();
+        if ($data['media_type'] === 'episode') {
+            $item = Episode::where('status', 'published')->findOrFail((int) $data['media_id']);
+            if ($item->is_premium && ! $entitlementService->canAccessEpisode($user, $item)) {
+                return response()->json(['success' => false, 'message' => 'VIP membership required.'], 403);
+            }
+        } else {
+            $item = AudioTrack::where('status', 'published')->findOrFail((int) $data['media_id']);
+            if ($item->is_premium && ! $entitlementService->canAccessAudio($user, $item)) {
+                return response()->json(['success' => false, 'message' => 'VIP membership required.'], 403);
+            }
+        }
+
         $total = (int) $data['total_seconds'];
         $pos = (int) $data['position_seconds'];
         $completed = $total > 0 && ($pos / $total) >= 0.92;
 
         PlaybackProgress::updateOrCreate(
-            ['user_id' => Auth::id(), 'media_type' => $data['media_type'], 'media_id' => $data['media_id']],
+            ['user_id' => $user->id, 'media_type' => $data['media_type'], 'media_id' => $data['media_id']],
             ['position_seconds' => $pos, 'total_seconds' => $total, 'is_completed' => $completed]
         );
 
         PlaybackHistory::create([
-            'user_id' => Auth::id(),
+            'user_id' => $user->id,
             'media_type' => $data['media_type'],
             'media_id' => $data['media_id'],
             'device_info' => $request->userAgent(),

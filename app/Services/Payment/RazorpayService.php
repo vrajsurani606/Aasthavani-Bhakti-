@@ -29,9 +29,9 @@ class RazorpayService
 
     public function __construct(EntitlementService $entitlementService, ?WhatsAppService $whatsAppService = null)
     {
-        $this->keyId = $this->settingOrConfig('razorpay_key_id', 'services.razorpay.key_id', 'rzp_test_bhakti_dev2026');
-        $this->keySecret = $this->settingOrConfig('razorpay_key_secret', 'services.razorpay.key_secret', 'rzp_sec_bhakti_dev2026secret');
-        $this->webhookSecret = $this->settingOrConfig('razorpay_webhook_secret', 'services.razorpay.webhook_secret', 'rzp_wh_bhakti_dev2026secret');
+        $this->keyId = $this->settingOrConfig('razorpay_key_id', 'services.razorpay.key_id', '');
+        $this->keySecret = $this->settingOrConfig('razorpay_key_secret', 'services.razorpay.key_secret', '');
+        $this->webhookSecret = $this->settingOrConfig('razorpay_webhook_secret', 'services.razorpay.webhook_secret', '');
         $this->vipPlanId = config('services.razorpay.vip_plan_id');
         $this->entitlementService = $entitlementService;
         $this->whatsAppService = $whatsAppService ?? app(WhatsAppService::class);
@@ -39,7 +39,13 @@ class RazorpayService
 
     public function isSandboxGateway(): bool
     {
-        return $this->keyId === '' || $this->keyId === 'rzp_test_bhakti_dev2026';
+        if (app()->environment('production')) {
+            return $this->settingOrConfig('razorpay_mode', 'services.razorpay.mode', 'live') === 'sandbox';
+        }
+
+        return $this->keyId === ''
+            || $this->keySecret === ''
+            || str_starts_with($this->keyId, 'rzp_test_bhakti');
     }
 
     /**
@@ -76,24 +82,32 @@ class RazorpayService
 
     /**
      * Create checkout order / subscription mandate for the VIP plan.
-     * Eligible first-time devotees get the 1-day introductory trial for ₹5,
-     * followed by ₹599/month.
+     * Eligible first-time devotees get the 1-day introductory trial for ₹3,
+     * followed by ₹699 every 3 months (90 days).
      */
-    public function createOrder(User $user, Plan $plan, string $requestedMode = 'auto'): array
+    public function createOrder(User $user, Plan $plan, string $requestedMode = 'auto', bool $termsAccepted = true): array
     {
+        $activeSub = $this->entitlementService->getActiveSubscription($user);
+        if ($activeSub && in_array($activeSub->status, ['active', 'trial'], true)) {
+            throw new Exception('You already have an active VIP membership.');
+        }
+
         $eligibleForTrial = $this->entitlementService->isEligibleForIntroTrial($user)
             && $plan->trial_duration_days > 0
             && (float) $plan->trial_price > 0;
 
-        $isTrialCheckout = $requestedMode === 'trial'
-            ? $eligibleForTrial
-            : ($requestedMode === 'monthly' ? false : $eligibleForTrial);
+        $normalizedMode = strtolower(trim($requestedMode));
+        $isRecurringExplicit = in_array($normalizedMode, ['quarterly', 'monthly', 'recurring'], true);
 
-        if ($requestedMode === 'trial' && ! $eligibleForTrial) {
+        $isTrialCheckout = $normalizedMode === 'trial'
+            ? $eligibleForTrial
+            : ($isRecurringExplicit ? false : $eligibleForTrial);
+
+        if ($normalizedMode === 'trial' && ! $eligibleForTrial) {
             throw new Exception('Trial has already been used on this account.');
         }
 
-        $checkoutType = $isTrialCheckout ? 'trial' : 'monthly';
+        $checkoutType = $isTrialCheckout ? 'trial' : ($plan->billing_interval ?: 'quarterly');
         $chargeAmount = $isTrialCheckout ? (float) $plan->trial_price : (float) $plan->price;
         $amountInPaise = (int) round($chargeAmount * 100);
         $reference = 'TXN_' . strtoupper(Str::random(12));
@@ -102,11 +116,21 @@ class RazorpayService
         $gatewaySubscriptionId = null;
         $razorpayPlanId = $plan->razorpay_plan_id ?: $this->vipPlanId;
 
+        $totalCycles = match ($plan->billing_interval) {
+            'yearly' => 10,
+            'quarterly' => 40,
+            'weekly' => 104,
+            default => 60,
+        };
+
         if (! $this->isSandboxGateway()) {
+            if ($this->keyId === '' || $this->keySecret === '') {
+                throw new Exception('Live payment gateway credentials are not configured.');
+            }
             if ($razorpayPlanId) {
                 $subPayload = [
                     'plan_id' => $razorpayPlanId,
-                    'total_count' => 120,
+                    'total_count' => $totalCycles,
                     'customer_notify' => 1,
                     'notes' => [
                         'user_id' => (string) $user->id,
@@ -119,13 +143,14 @@ class RazorpayService
                     $subPayload['start_at'] = now()->addDays($plan->trial_duration_days)->timestamp;
                     $subPayload['addons'] = [[
                         'item' => [
-                            'name' => 'Bhakti VIP 1-Day Trial Access',
+                            'name' => 'Aasthavani VIP 1-Day Trial Access',
                             'amount' => $amountInPaise,
                             'currency' => $plan->currency,
                         ],
                     ]];
                 }
                 $resp = Http::withBasicAuth($this->keyId, $this->keySecret)
+                    ->withHeaders(['X-Razorpay-Idempotency-Key' => $reference])
                     ->post('https://api.razorpay.com/v1/subscriptions', $subPayload);
 
                 if (! $resp->successful()) {
@@ -136,6 +161,7 @@ class RazorpayService
                 $orderId = $gatewaySubscriptionId;
             } else {
                 $resp = Http::withBasicAuth($this->keyId, $this->keySecret)
+                    ->withHeaders(['X-Razorpay-Idempotency-Key' => $reference])
                     ->post('https://api.razorpay.com/v1/orders', [
                         'amount' => $amountInPaise,
                         'currency' => $plan->currency,
@@ -167,6 +193,8 @@ class RazorpayService
             'status' => 'pending',
             'gateway' => 'razorpay',
             'gateway_order_id' => $orderId,
+            'terms_accepted_at' => $termsAccepted ? now() : null,
+            'terms_accepted_ip' => $termsAccepted ? request()->ip() : null,
             'metadata' => [
                 'plan_name' => $plan->name,
                 'billing_interval' => $plan->billing_interval,
@@ -215,8 +243,17 @@ class RazorpayService
         string $signature,
         ?string $subscriptionId = null
     ): array {
-        $transaction = PaymentTransaction::where('gateway_order_id', $orderId)
-            ->where('user_id', $user->id)
+        $transaction = PaymentTransaction::where('user_id', $user->id)
+            ->where(function ($q) use ($orderId, $subscriptionId) {
+                if ($orderId !== '') {
+                    $q->where('gateway_order_id', $orderId);
+                }
+                if ($subscriptionId !== null && $subscriptionId !== '') {
+                    $q->orWhere('gateway_order_id', $subscriptionId)
+                        ->orWhere('metadata->gateway_subscription_id', $subscriptionId);
+                }
+            })
+            ->latest('id')
             ->first();
 
         if (! $transaction) {
@@ -234,18 +271,74 @@ class RazorpayService
             ];
         }
 
-        // Standard Razorpay Order signature OR Subscription checkout signature
-        $orderSig = hash_hmac('sha256', $orderId . '|' . $paymentId, $this->keySecret);
-        $isValid = hash_equals($orderSig, $signature);
-
-        if (! $isValid && $subscriptionId) {
-            $subSig = hash_hmac('sha256', $paymentId . '|' . $subscriptionId, $this->keySecret);
-            $isValid = hash_equals($subSig, $signature);
+        if (in_array($transaction->status, ['failed', 'refunded', 'cancelled', 'disputed'], true)) {
+            throw new Exception('This order can no longer be verified. Please start a fresh checkout.');
         }
 
-        // Local sandbox simulation support ONLY when app.env === 'local'
-        if (! $isValid && config('app.env') === 'local' && $signature === 'simulated_success_sig') {
-            $isValid = true;
+        // Prevent payment_id replay across different orders
+        $alreadyClaimed = PaymentTransaction::where('gateway_payment_id', $paymentId)
+            ->where('id', '!=', $transaction->id)
+            ->exists();
+        if ($alreadyClaimed) {
+            throw new Exception('Payment reference has already been used on another order.');
+        }
+
+        if ($this->keySecret === '' && ! (app()->environment('local') && $this->isSandboxGateway())) {
+            throw new Exception('Payment gateway secret is not configured.');
+        }
+
+        $expectedSubId = (string) ($transaction->metadata['gateway_subscription_id'] ?? '');
+        if ($subscriptionId !== null && $subscriptionId !== '' && $expectedSubId !== '' && ! hash_equals($expectedSubId, $subscriptionId)) {
+            throw new Exception('Subscription mismatch on payment verification.');
+        }
+
+        // Standard Razorpay Order signature OR Subscription checkout signature
+        $isValid = false;
+        if ($this->keySecret !== '') {
+            $orderSig = hash_hmac('sha256', $orderId . '|' . $paymentId, $this->keySecret);
+            $isValid = hash_equals($orderSig, $signature);
+
+            if (! $isValid && $subscriptionId && $expectedSubId !== '' && hash_equals($expectedSubId, $subscriptionId)) {
+                $subSig = hash_hmac('sha256', $paymentId . '|' . $subscriptionId, $this->keySecret);
+                $isValid = hash_equals($subSig, $signature);
+            }
+        }
+
+        // F-03 FIX: Sandbox bypass permanently removed. All verifications use real HMAC only.
+
+        if ($isValid && ! $this->isSandboxGateway()) {
+            $paymentResp = Http::withBasicAuth($this->keyId, $this->keySecret)
+                ->get("https://api.razorpay.com/v1/payments/{$paymentId}");
+            if (! $paymentResp->successful()) {
+                throw new Exception('Unable to verify payment status with gateway.');
+            }
+            $gatewayStatus = strtolower((string) $paymentResp->json('status', ''));
+            $gatewayAmount = (int) $paymentResp->json('amount', 0);
+            $gatewayCurrency = strtoupper((string) $paymentResp->json('currency', ''));
+            $gatewayOrderId = (string) $paymentResp->json('order_id', '');
+            $gatewaySubId = (string) $paymentResp->json('subscription_id', '');
+            $expectedAmount = (int) round(((float) $transaction->amount) * 100);
+
+            if ($gatewayStatus === 'authorized') {
+                $capResp = Http::withBasicAuth($this->keyId, $this->keySecret)
+                    ->post("https://api.razorpay.com/v1/payments/{$paymentId}/capture", [
+                        'amount' => $expectedAmount,
+                        'currency' => strtoupper((string) $transaction->currency),
+                    ]);
+                if ($capResp->successful()) {
+                    $gatewayStatus = strtolower((string) $capResp->json('status', 'captured'));
+                }
+            }
+
+            $belongsToOrder = ($gatewayOrderId !== '' && hash_equals((string) $transaction->gateway_order_id, $gatewayOrderId))
+                || ($expectedSubId !== '' && $gatewaySubId !== '' && hash_equals($expectedSubId, $gatewaySubId));
+
+            if ($gatewayStatus !== 'captured'
+                || ! $belongsToOrder
+                || $gatewayAmount < $expectedAmount
+                || ($gatewayCurrency !== '' && $gatewayCurrency !== strtoupper((string) $transaction->currency))) {
+                $isValid = false;
+            }
         }
 
         if (! $isValid) {
@@ -318,15 +411,18 @@ class RazorpayService
             return $this->processPhonePeWebhook($rawPayload, $decoded, $authorization, $xVerify);
         }
 
-        return $this->processRazorpayWebhook($rawPayload, $decoded, $razorpaySignature);
+        $eventId = trim((string) ($headers['event_id'] ?? ''));
+        return $this->processRazorpayWebhook($rawPayload, $decoded, $razorpaySignature, $eventId);
     }
 
-    protected function processRazorpayWebhook(string $rawPayload, mixed $event, string $signature): array
+    protected function processRazorpayWebhook(string $rawPayload, mixed $event, string $signature, string $eventId = ''): array
     {
+        $sanitizedPayload = $this->redactWebhookPayload($rawPayload);
+
         if ($signature === '') {
             $this->recordWebhookLog([
                 'gateway' => 'razorpay',
-                'payload_json' => $rawPayload,
+                'payload_json' => $sanitizedPayload,
                 'auth_ok' => false,
                 'processed' => false,
                 'process_note' => 'missing_signature',
@@ -340,11 +436,15 @@ class RazorpayService
             $this->webhookSecret
         );
 
+        if ($webhookSecret === '') {
+            throw new Exception('Webhook secret is not configured');
+        }
+
         $expectedSignature = hash_hmac('sha256', $rawPayload, $webhookSecret);
         if (! hash_equals($expectedSignature, $signature)) {
             $this->recordWebhookLog([
                 'gateway' => 'razorpay',
-                'payload_json' => $rawPayload,
+                'payload_json' => $sanitizedPayload,
                 'auth_ok' => false,
                 'processed' => false,
                 'process_note' => 'invalid_signature',
@@ -356,7 +456,7 @@ class RazorpayService
         if (! is_array($event)) {
             $this->recordWebhookLog([
                 'gateway' => 'razorpay',
-                'payload_json' => $rawPayload,
+                'payload_json' => $sanitizedPayload,
                 'auth_ok' => true,
                 'processed' => false,
                 'process_note' => 'invalid_json',
@@ -364,21 +464,59 @@ class RazorpayService
             throw new Exception('Invalid webhook JSON payload');
         }
 
+        if (isset($event['created_at']) && is_numeric($event['created_at'])) {
+            $ageSeconds = abs(time() - (int) $event['created_at']);
+            if ($ageSeconds > 86400) {
+                $this->recordWebhookLog([
+                    'gateway' => 'razorpay',
+                    'event' => (string) ($event['event'] ?? ''),
+                    'payload_json' => $sanitizedPayload,
+                    'auth_ok' => true,
+                    'processed' => false,
+                    'process_note' => 'stale_webhook_timestamp',
+                ]);
+                throw new Exception('Stale webhook payload rejected');
+            }
+        }
+
         $eventType = (string) ($event['event'] ?? '');
         $paymentEntity = $event['payload']['payment']['entity'] ?? [];
         $subEntity = $event['payload']['subscription']['entity'] ?? [];
         $orderEntity = $event['payload']['order']['entity'] ?? [];
+        $refundEntity = $event['payload']['refund']['entity'] ?? [];
+        $invoiceEntity = $event['payload']['invoice']['entity'] ?? [];
+
+        if ($eventType === 'invoice.paid' && empty($subEntity) && ! empty($invoiceEntity['subscription_id'])) {
+            $subEntity = ['id' => $invoiceEntity['subscription_id']];
+        }
+        if ($eventType === 'invoice.paid' && empty($paymentEntity['id']) && ! empty($invoiceEntity['payment_id'])) {
+            $paymentEntity['id'] = $invoiceEntity['payment_id'];
+            $paymentEntity['amount'] = $invoiceEntity['amount'] ?? null;
+            $paymentEntity['currency'] = $invoiceEntity['currency'] ?? 'INR';
+        }
+
+        if ($eventId !== '' && Schema::hasTable('payment_webhooks') && PaymentWebhook::where('event_id', $eventId)->where('processed', true)->exists()) {
+            return [
+                'success' => true,
+                'status' => 'handled',
+                'gateway' => 'razorpay',
+                'event' => $eventType,
+                'duplicate_replay' => true,
+                'message' => 'Duplicate event ignored',
+            ];
+        }
 
         $merchantOrderId = $paymentEntity['order_id'] ?? ($orderEntity['id'] ?? ($subEntity['id'] ?? null));
         $merchantSubId = $subEntity['id'] ?? ($paymentEntity['subscription_id'] ?? null);
 
         $webhookLog = $this->recordWebhookLog([
             'gateway' => 'razorpay',
+            'event_id' => $eventId !== '' ? $eventId : null,
             'merchant_order_id' => $merchantOrderId,
             'merchant_subscription_id' => $merchantSubId,
             'event' => $eventType,
-            'status' => strtoupper((string) ($paymentEntity['status'] ?? ($subEntity['status'] ?? ''))),
-            'payload_json' => $rawPayload,
+            'status' => strtoupper((string) ($paymentEntity['status'] ?? ($subEntity['status'] ?? ($refundEntity['status'] ?? '')))),
+            'payload_json' => $sanitizedPayload,
             'auth_ok' => true,
             'processed' => false,
         ]);
@@ -399,7 +537,23 @@ class RazorpayService
                 $outcome = $this->handlePaymentFailed($paymentEntity);
                 break;
 
+            case 'refund.processed':
+                $outcome = $this->handleRefundWebhook($refundEntity, $paymentEntity);
+                break;
+
+            case 'payment.dispute.created':
+            case 'payment.dispute.lost':
+            case 'payment.dispute.won':
+            case 'payment.dispute.closed':
+                $outcome = $this->handleDisputeWebhook($event['payload']['dispute']['entity'] ?? $paymentEntity, $eventType);
+                break;
+
             case 'subscription.authenticated':
+                if (empty($paymentEntity['id']) && empty($paymentEntity['amount'])) {
+                    $outcome = ['order_created' => false, 'process_note' => 'mandate_authenticated_awaiting_capture'];
+                    break;
+                }
+                // fall through when upfront capture payload is present
             case 'subscription.activated':
                 $outcome = $this->handleSubscriptionActivated($subEntity, $paymentEntity, $eventType);
                 break;
@@ -440,10 +594,12 @@ class RazorpayService
     ): array {
         $authOk = $this->verifyPhonePeAuth($authorization, $xVerify, $rawPayload);
 
+        $sanitizedPayload = $this->redactWebhookPayload($rawPayload);
+
         if (! is_array($data)) {
             $this->recordWebhookLog([
                 'gateway' => 'phonepe',
-                'payload_json' => $rawPayload,
+                'payload_json' => $sanitizedPayload,
                 'auth_ok' => $authOk,
                 'processed' => false,
                 'process_note' => 'invalid_json',
@@ -464,15 +620,12 @@ class RazorpayService
             'merchant_subscription_id' => $merchantSubscriptionId,
             'event' => $event,
             'status' => $state,
-            'payload_json' => $rawPayload,
+            'payload_json' => $sanitizedPayload,
             'auth_ok' => $authOk,
             'processed' => false,
         ]);
 
-        $hasPhonePeSecretConfigured = $this->settingOrConfig('phonepe_webhook_username', 'services.phonepe.webhook_username', '') !== ''
-            || $this->settingOrConfig('phonepe_salt_key', 'services.phonepe.salt_key', '') !== '';
-
-        if (! $authOk && ($hasPhonePeSecretConfigured || app()->environment('production'))) {
+        if (! $authOk) {
             $webhookLog?->update(['process_note' => 'unauthorized_signature']);
             return [
                 'success' => false,
@@ -482,9 +635,9 @@ class RazorpayService
             ];
         }
 
-        // Idempotency check across merchantOrderId / gatewayPaymentId
-        $existingCompleted = PaymentTransaction::query()
-            ->where('status', 'completed')
+        // Idempotency check across completed/refunded/disputed merchantOrderId / gatewayPaymentId
+        $existingSettled = PaymentTransaction::query()
+            ->whereIn('status', ['completed', 'refunded', 'disputed'])
             ->where(function ($q) use ($merchantOrderId, $gatewayPaymentId) {
                 if ($merchantOrderId) {
                     $q->orWhere('gateway_order_id', $merchantOrderId);
@@ -495,11 +648,11 @@ class RazorpayService
             })
             ->first();
 
-        if ($existingCompleted) {
+        if ($existingSettled) {
             $this->finalizeWebhookLog($webhookLog, [
-                'order_id' => $existingCompleted->id,
-                'user_id' => $existingCompleted->user_id,
-                'plan_id' => $existingCompleted->plan_id,
+                'order_id' => $existingSettled->id,
+                'user_id' => $existingSettled->user_id,
+                'plan_id' => $existingSettled->plan_id,
                 'duplicate_replay' => true,
                 'process_note' => 'duplicate_ignored',
             ]);
@@ -509,8 +662,8 @@ class RazorpayService
                 'status' => 'handled',
                 'gateway' => 'phonepe',
                 'event' => $event,
-                'order_id' => $existingCompleted->id,
-                'order_reference' => $existingCompleted->transaction_reference,
+                'order_id' => $existingSettled->id,
+                'order_reference' => $existingSettled->transaction_reference,
                 'order_created' => false,
                 'duplicate_replay' => true,
                 'message' => 'Duplicate ignored',
@@ -599,7 +752,7 @@ class RazorpayService
                     'trial_days' => $checkoutType === 'trial' ? (int) $plan->trial_duration_days : 0,
                     'renewal_price' => (float) $plan->price,
                     'gateway_subscription_id' => $merchantSubscriptionId,
-                    'raw_payload' => $payload,
+                    'webhook_log_id' => $webhookLog?->id,
                 ],
             ]);
         }
@@ -640,8 +793,12 @@ class RazorpayService
                 ];
             }
 
+            if (in_array($locked->status, ['refunded', 'cancelled', 'disputed'], true)) {
+                throw new Exception("Cannot activate {$locked->status} transaction.");
+            }
+
             $meta = is_array($locked->metadata) ? $locked->metadata : [];
-            $checkoutType = (string) ($meta['checkout_type'] ?? 'monthly');
+            $checkoutType = (string) ($meta['checkout_type'] ?? 'quarterly');
             $resolvedSubId = $gatewaySubId ?: ($meta['gateway_subscription_id'] ?? $paymentId);
 
             $subscription = $this->entitlementService->activatePaidSubscription(
@@ -651,11 +808,38 @@ class RazorpayService
                 $checkoutType
             );
 
+            $gross = round((float) $locked->amount, 2);
+            $taxable = round($gross / 1.18, 2);
+            $gstTotal = round($gross - $taxable, 2);
+            // F-17 FIX: Collect billing_state from request or user profile; default to IGST (inter-state)
+            // when state is unknown — never assume Gujarat for all customers.
+            $billingState = strtoupper(trim((string) ($meta['billing_state'] ?? '')));
+            $isIntraState = in_array($billingState, ['GJ', 'GUJARAT', '24'], true);
+            $cgst = $isIntraState ? round($gstTotal / 2, 2) : 0.00;
+            $sgst = $isIntraState ? round($gstTotal - $cgst, 2) : 0.00;
+            $igst = $isIntraState ? 0.00 : $gstTotal;
+            $taxType = $isIntraState ? 'CGST+SGST' : 'IGST';
+            $invoiceNo = $locked->invoice_number ?: $this->nextInvoiceNumber();
+            $meta['tax_type'] = $taxType;
+            $meta['igst_amount'] = $igst;
+            $meta['billing_state'] = $billingState ?: 'GJ';
+
             $locked->update([
                 'status' => 'completed',
+                'invoice_number' => $invoiceNo,
+                'sac_code' => '998439',
+                'taxable_amount' => $taxable,
+                'gst_rate' => 18.00,
+                'gst_amount' => $gstTotal,
+                'cgst_amount' => $cgst,
+                'sgst_amount' => $sgst,
+                'igst_amount' => $igst,
+                'tax_type' => $taxType,
+                'billing_state' => $meta['billing_state'],
                 'gateway_payment_id' => $paymentId ?: $locked->gateway_payment_id,
                 'gateway_signature' => $signature ?: $locked->gateway_signature,
                 'subscription_id' => $subscription->id,
+                'metadata' => $meta,
                 'paid_at' => $locked->paid_at ?? now(),
             ]);
 
@@ -669,11 +853,17 @@ class RazorpayService
 
     protected function handlePaymentCaptured(array $payment, string $eventType = 'payment.captured'): array
     {
-        $orderId = $payment['order_id'] ?? null;
+        $orderId = $payment['order_id'] ?? ($payment['subscription_id'] ?? null);
         $paymentId = $payment['id'] ?? null;
         $ref = $payment['notes']['transaction_reference'] ?? null;
 
         $transaction = $this->findExistingTransaction($orderId, $paymentId, $ref);
+        if (! $transaction && ! empty($payment['subscription_id'])) {
+            $transaction = $this->findExistingTransaction($payment['subscription_id'], $paymentId, $ref);
+            if (! $transaction && Subscription::where('gateway_subscription_id', $payment['subscription_id'])->exists()) {
+                return $this->handleSubscriptionCharged(['id' => $payment['subscription_id']], $payment, $eventType);
+            }
+        }
 
         if (! $transaction) {
             $user = $this->resolveOrCreateUserFromPayload($payment['notes'] ?? [], $payment);
@@ -695,6 +885,14 @@ class RazorpayService
                 $payment['subscription_id'] ?? null,
                 $eventType
             );
+        }
+
+        if ($transaction && isset($payment['amount']) && (int) $payment['amount'] > 0) {
+            $expectedPaise = (int) round(((float) $transaction->amount) * 100);
+            $gwCurrency = strtoupper((string) ($payment['currency'] ?? $transaction->currency));
+            if ((int) $payment['amount'] < $expectedPaise || $gwCurrency !== strtoupper((string) $transaction->currency)) {
+                return ['order_created' => false, 'reason' => 'amount_or_currency_mismatch', 'process_note' => 'amount_mismatch'];
+            }
         }
 
         return $this->finalizeWebhookOrder(
@@ -753,62 +951,110 @@ class RazorpayService
             );
         }
 
+        if ($transaction && isset($paymentEntity['amount']) && (int) $paymentEntity['amount'] > 0) {
+            $expectedPaise = (int) round(((float) $transaction->amount) * 100);
+            $gwCurrency = strtoupper((string) ($paymentEntity['currency'] ?? $transaction->currency));
+            if ((int) $paymentEntity['amount'] < $expectedPaise || $gwCurrency !== strtoupper((string) $transaction->currency)) {
+                return ['order_created' => false, 'reason' => 'amount_or_currency_mismatch', 'process_note' => 'amount_mismatch'];
+            }
+        }
+
         return $this->finalizeWebhookOrder($transaction, $paymentId, $gatewaySubId);
     }
 
     protected function handleSubscriptionCharged(array $subEntity, array $paymentEntity, string $eventType = 'subscription.charged'): array
     {
-        $gatewaySubId = $subEntity['id'] ?? null;
-        $paymentId = $paymentEntity['id'] ?? null;
-        if (! $gatewaySubId) {
-            return ['order_created' => false, 'process_note' => 'missing_subscription_id'];
+        $gatewaySubId = $subEntity['id'] ?? ($paymentEntity['subscription_id'] ?? null);
+        $paymentId = $paymentEntity['id'] ?? ($paymentEntity['invoice_id'] ?? null);
+        if (! $gatewaySubId || ! $paymentId) {
+            return ['order_created' => false, 'process_note' => 'missing_subscription_or_payment_id'];
         }
 
-        if ($paymentId) {
+        $outcome = DB::transaction(function () use ($subEntity, $paymentEntity, $gatewaySubId, $paymentId, $eventType) {
             $existing = PaymentTransaction::where('gateway_payment_id', $paymentId)
-                ->where('status', 'completed')
+                ->whereIn('status', ['completed', 'refunded', 'disputed'])
+                ->lockForUpdate()
                 ->first();
             if ($existing) {
                 return [
+                    'duplicate_replay' => true,
                     'order_id' => $existing->id,
                     'order_reference' => $existing->transaction_reference,
                     'user_id' => $existing->user_id,
                     'plan_id' => $existing->plan_id,
                     'order_created' => false,
-                    'duplicate_replay' => true,
                     'process_note' => 'duplicate_ignored',
                 ];
             }
-        }
 
-        $subscription = Subscription::where('gateway_subscription_id', $gatewaySubId)
-            ->latest('id')
-            ->first();
+            $subscription = Subscription::where('gateway_subscription_id', $gatewaySubId)
+                ->latest('id')
+                ->lockForUpdate()
+                ->first();
 
-        if (! $subscription) {
-            $notes = array_merge($paymentEntity['notes'] ?? [], $subEntity['notes'] ?? []);
-            $user = $this->resolveOrCreateUserFromPayload($notes, $paymentEntity);
-            if ($user) {
-                $subscription = Subscription::where('user_id', $user->id)->latest('id')->first();
+            if (! $subscription) {
+                $notes = array_merge($paymentEntity['notes'] ?? [], $subEntity['notes'] ?? []);
+                $user = $this->resolveOrCreateUserFromPayload($notes, $paymentEntity);
+                if ($user) {
+                    $subscription = Subscription::where('user_id', $user->id)->latest('id')->lockForUpdate()->first();
+                }
             }
-        }
 
-        if (! $subscription || ! $subscription->plan) {
-            return $this->handleSubscriptionActivated($subEntity, $paymentEntity, $eventType);
-        }
+            if (! $subscription || ! $subscription->plan) {
+                return ['delegate_activation' => true];
+            }
 
-        $transaction = DB::transaction(function () use ($subscription, $paymentEntity, $paymentId, $gatewaySubId, $eventType) {
+            if (in_array($subscription->status, ['refunded'], true) || ($subscription->status === 'cancelled' && ! $subscription->auto_renew)) {
+                return ['order_created' => false, 'process_note' => 'ignored_inactive_subscription'];
+            }
+
             $plan = $subscription->plan;
             $amount = isset($paymentEntity['amount']) ? ((float) $paymentEntity['amount'] / 100) : (float) $plan->price;
 
+            // Do not convert a ₹3 initial trial invoice charge into a +90-day renewal
+            if ($subscription->status === 'trial'
+                && (float) $plan->trial_price > 0
+                && $amount <= ((float) $plan->trial_price + 0.01)) {
+                return ['order_created' => false, 'process_note' => 'trial_initial_charge_already_provisioned'];
+            }
+
+            $gwCurrency = strtoupper((string) ($paymentEntity['currency'] ?? $plan->currency));
+            if ($amount + 0.01 < (float) $plan->price || $gwCurrency !== strtoupper((string) $plan->currency)) {
+                return ['order_created' => false, 'process_note' => 'recurring_amount_or_currency_mismatch'];
+            }
+
             $this->entitlementService->renewSubscription($subscription, $plan, $paymentId);
 
-            return PaymentTransaction::create([
+            $gross = round($amount, 2);
+            $taxable = round($gross / 1.18, 2);
+            $gstTotal = round($gross - $taxable, 2);
+            $notesState = $paymentEntity['notes']['billing_state'] ?? ($subEntity['notes']['billing_state'] ?? null);
+            // F-17 FIX: Default to IGST when state unknown — never assume Gujarat.
+            $billingState = strtoupper(trim((string) ($notesState ?: '')));
+            $isIntraState = in_array($billingState, ['GJ', 'GUJARAT', '24'], true);
+            $cgst = $isIntraState ? round($gstTotal / 2, 2) : 0.00;
+            $sgst = $isIntraState ? round($gstTotal - $cgst, 2) : 0.00;
+            $igst = $isIntraState ? 0.00 : $gstTotal;
+            $taxType = $isIntraState ? 'CGST+SGST' : 'IGST';
+            $invoiceNo = $this->nextInvoiceNumber();
+            $ref = 'REN_' . strtoupper(Str::random(12));
+
+            $tx = PaymentTransaction::create([
                 'user_id' => $subscription->user_id,
                 'plan_id' => $plan->id,
                 'subscription_id' => $subscription->id,
-                'transaction_reference' => 'REN_' . strtoupper(Str::random(12)),
-                'amount' => $amount,
+                'transaction_reference' => $ref,
+                'invoice_number' => $invoiceNo,
+                'amount' => $gross,
+                'taxable_amount' => $taxable,
+                'gst_rate' => 18.00,
+                'gst_amount' => $gstTotal,
+                'cgst_amount' => $cgst,
+                'sgst_amount' => $sgst,
+                'igst_amount' => $igst,
+                'tax_type' => $taxType,
+                'billing_state' => $billingState ?: 'GJ',
+                'sac_code' => '998439',
                 'currency' => $paymentEntity['currency'] ?? $plan->currency,
                 'status' => 'completed',
                 'gateway' => 'razorpay',
@@ -821,10 +1067,31 @@ class RazorpayService
                     'billing_interval' => $plan->billing_interval,
                     'checkout_type' => 'recurring_renewal',
                     'gateway_subscription_id' => $gatewaySubId,
+                    'tax_type' => $taxType,
+                    'igst_amount' => $igst,
+                    'billing_state' => $billingState ?: 'GJ',
                 ],
                 'paid_at' => now(),
             ]);
+
+            return [
+                'transaction' => $tx,
+                'subscription' => $subscription,
+            ];
         });
+
+        if (! empty($outcome['delegate_activation'])) {
+            return $this->handleSubscriptionActivated($subEntity, $paymentEntity, $eventType);
+        }
+
+        if (empty($outcome['transaction'])) {
+            return $outcome;
+        }
+
+        /** @var PaymentTransaction $transaction */
+        $transaction = $outcome['transaction'];
+        /** @var Subscription $subscription */
+        $subscription = $outcome['subscription'];
 
         $whatsapp = $this->whatsAppService->sendOrderConfirmation(
             $subscription->user,
@@ -866,6 +1133,247 @@ class RazorpayService
         if ($subscription && $subscription->status !== 'cancelled') {
             $this->entitlementService->cancelFromWebhook($subscription, ['webhook_event' => $eventType]);
         }
+    }
+
+    /**
+     * Cancel an active mandate on Razorpay so future auto-debits stop on the gateway side.
+     */
+    public function cancelGatewaySubscription(Subscription $subscription, bool $immediate = false): void
+    {
+        $gatewaySubId = (string) ($subscription->gateway_subscription_id ?? '');
+        if ($gatewaySubId === '' || str_starts_with($gatewaySubId, 'sub_dev_') || str_starts_with($gatewaySubId, 'SUBSIM_') || $this->isSandboxGateway()) {
+            return;
+        }
+
+        // Only invoke Razorpay subscription cancel API for Razorpay sub_* IDs
+        if (! str_starts_with($gatewaySubId, 'sub_')) {
+            return;
+        }
+
+        $resp = Http::withBasicAuth($this->keyId, $this->keySecret)
+            ->timeout(12)
+            ->post("https://api.razorpay.com/v1/subscriptions/{$gatewaySubId}/cancel", [
+                'cancel_at_cycle_end' => $immediate ? 0 : 1,
+            ]);
+        if (! $resp->successful()) {
+            Log::warning('Razorpay mandate cancel failed', [
+                'subscription_id' => $subscription->id,
+                'gateway_subscription_id' => $gatewaySubId,
+                'status' => $resp->status(),
+            ]);
+            throw new Exception('Unable to cancel mandate on payment gateway. Please retry shortly.');
+        }
+    }
+
+    /**
+     * Issue an atomic full/partial refund from Admin CRM and revoke associated VIP access on full refund.
+     */
+    public function refundTransaction(PaymentTransaction $transaction, ?float $amount = null, string $reason = 'Admin initiated refund'): PaymentTransaction
+    {
+        return DB::transaction(function () use ($transaction, $amount, $reason) {
+            $locked = PaymentTransaction::where('id', $transaction->id)->lockForUpdate()->firstOrFail();
+
+            if (! in_array($locked->status, ['completed', 'pending_refund_approval'], true)) {
+                throw new Exception('Only completed payments can be refunded.');
+            }
+
+            $alreadyRefunded = (float) ($locked->refunded_amount ?? 0);
+            $maxRefundable = max(0.0, (float) $locked->amount - $alreadyRefunded);
+            $refundAmount = $amount !== null ? round($amount, 2) : $maxRefundable;
+
+            if ($refundAmount <= 0 || $refundAmount > $maxRefundable + 0.01) {
+                throw new Exception('Invalid refund amount requested.');
+            }
+
+            $refundRef = 'RFD_' . strtoupper(Str::random(12));
+            if ($locked->gateway === 'phonepe' && ! app()->environment('local', 'testing')) {
+                $saltKey = $this->settingOrConfig('phonepe_salt_key', 'services.phonepe.salt_key', '');
+                if ($saltKey === '') {
+                    throw new Exception('PhonePe refund credentials are not configured; process refund manually in PhonePe Merchant Dashboard.');
+                }
+            }
+
+            if (! $this->isSandboxGateway() && $locked->gateway === 'razorpay' && $locked->gateway_payment_id) {
+                $resp = Http::withBasicAuth($this->keyId, $this->keySecret)
+                    ->withHeaders(['X-Razorpay-Idempotency-Key' => $refundRef])
+                    ->post("https://api.razorpay.com/v1/payments/{$locked->gateway_payment_id}/refund", [
+                        'amount' => (int) round($refundAmount * 100),
+                        'notes' => ['reason' => Str::limit($reason, 200)],
+                    ]);
+
+                if (! $resp->successful()) {
+                    Log::error('Razorpay refund API failed', ['transaction_id' => $locked->id, 'status' => $resp->status()]);
+                    throw new Exception('Gateway refund request failed.');
+                }
+                $refundRef = (string) ($resp->json('id') ?: $refundRef);
+            }
+
+            $newTotalRefunded = round($alreadyRefunded + $refundAmount, 2);
+            $isFullRefund = $newTotalRefunded >= ((float) $locked->amount - 0.01);
+
+            $locked->update([
+                'status' => $isFullRefund ? 'refunded' : 'completed',
+                'refunded_amount' => $newTotalRefunded,
+                'refund_reference' => $refundRef,
+                'refund_reason' => Str::limit($reason, 250),
+                'refunded_at' => now(),
+            ]);
+
+            if ($isFullRefund && $locked->subscription_id) {
+                $sub = Subscription::find($locked->subscription_id);
+                if ($sub) {
+                    try {
+                        $this->cancelGatewaySubscription($sub, true);
+                    } catch (Throwable) {
+                    }
+                    $sub->update([
+                        'status' => 'refunded',
+                        'auto_renew' => false,
+                        'cancelled_at' => now(),
+                        'ends_at' => now(),
+                    ]);
+                    $sub->events()->create([
+                        'user_id' => $sub->user_id,
+                        'event_type' => 'refunded',
+                        'payload' => [
+                            'transaction_id' => $locked->id,
+                            'refund_reference' => $refundRef,
+                            'refunded_amount' => $newTotalRefunded,
+                            'reason' => $reason,
+                        ],
+                        'ip_address' => request()->ip(),
+                    ]);
+                }
+            }
+
+            return $locked->fresh(['user', 'plan']);
+        });
+    }
+
+    protected function handleRefundWebhook(array $refundEntity, array $paymentEntity): array
+    {
+        $paymentId = $refundEntity['payment_id'] ?? ($paymentEntity['id'] ?? null);
+        if (! $paymentId) {
+            return ['order_created' => false, 'process_note' => 'refund_ignored_no_payment_id'];
+        }
+
+        $refundId = (string) ($refundEntity['id'] ?? '');
+
+        return DB::transaction(function () use ($paymentId, $refundId, $refundEntity) {
+            $tx = PaymentTransaction::where('gateway_payment_id', $paymentId)->lockForUpdate()->first();
+            if (! $tx) {
+                return ['order_created' => false, 'process_note' => 'refund_tx_not_found'];
+            }
+
+            if ($tx->status === 'refunded' || ($refundId !== '' && $tx->refund_reference === $refundId)) {
+                return ['order_id' => $tx->id, 'user_id' => $tx->user_id, 'order_created' => false, 'process_note' => 'refund_already_recorded'];
+            }
+
+            $delta = isset($refundEntity['amount']) ? ((float) $refundEntity['amount'] / 100) : (float) $tx->amount;
+            $newTotal = min((float) $tx->amount, round(((float) ($tx->refunded_amount ?? 0)) + $delta, 2));
+            $isFull = $newTotal >= ((float) $tx->amount - 0.01);
+
+            $tx->update([
+                'status' => $isFull ? 'refunded' : 'completed',
+                'refunded_amount' => $newTotal,
+                'refund_reference' => $refundId !== '' ? $refundId : $tx->refund_reference,
+                'refunded_at' => $tx->refunded_at ?? now(),
+            ]);
+
+            if ($isFull && $tx->subscription_id) {
+                $sub = Subscription::find($tx->subscription_id);
+                if ($sub) {
+                    try {
+                        $this->cancelGatewaySubscription($sub, true);
+                    } catch (Throwable) {
+                    }
+                    $sub->update([
+                        'status' => 'refunded',
+                        'auto_renew' => false,
+                        'cancelled_at' => now(),
+                        'ends_at' => now(),
+                    ]);
+                    $sub->events()->create([
+                        'user_id' => $sub->user_id,
+                        'event_type' => 'refunded',
+                        'payload' => ['refund_reference' => $refundId ?: null, 'refunded_amount' => $newTotal],
+                        'ip_address' => request()->ip(),
+                    ]);
+                }
+            }
+
+            return ['order_id' => $tx->id, 'user_id' => $tx->user_id, 'order_created' => false, 'process_note' => $isFull ? 'refund_processed' : 'partial_refund_processed'];
+        });
+    }
+
+    protected function handleDisputeWebhook(array $entity, string $eventType): array
+    {
+        $paymentId = $entity['payment_id'] ?? ($entity['id'] ?? null);
+        if ($paymentId) {
+            $tx = PaymentTransaction::where('gateway_payment_id', $paymentId)->first();
+            if ($tx) {
+                $meta = is_array($tx->metadata) ? $tx->metadata : [];
+                $meta['dispute_event'] = $eventType;
+                $meta['dispute_at'] = now()->toIso8601String();
+
+                if ($eventType === 'payment.dispute.created' || $eventType === 'payment.dispute.lost') {
+                    $tx->update(['status' => 'disputed', 'metadata' => $meta]);
+                    if ($tx->subscription_id && $sub = Subscription::find($tx->subscription_id)) {
+                        if ($eventType === 'payment.dispute.lost') {
+                            try {
+                                $this->cancelGatewaySubscription($sub, true);
+                            } catch (Throwable) {
+                            }
+                            $sub->update(['status' => 'cancelled', 'auto_renew' => false, 'cancelled_at' => now(), 'ends_at' => now()]);
+                            $sub->events()->create(['user_id' => $sub->user_id, 'event_type' => 'dispute_lost', 'payload' => ['payment_id' => $paymentId], 'ip_address' => request()->ip()]);
+                        } else {
+                            $sub->update(['status' => 'past_due']);
+                            $sub->events()->create(['user_id' => $sub->user_id, 'event_type' => 'dispute_created', 'payload' => ['payment_id' => $paymentId], 'ip_address' => request()->ip()]);
+                        }
+                    }
+                } elseif (in_array($eventType, ['payment.dispute.won', 'payment.dispute.closed'], true)) {
+                    $tx->update(['status' => 'completed', 'metadata' => $meta]);
+                    if ($tx->subscription_id && $sub = Subscription::find($tx->subscription_id)) {
+                        if ($sub->status === 'past_due') {
+                            $sub->update(['status' => 'active']);
+                        }
+                        $sub->events()->create(['user_id' => $sub->user_id, 'event_type' => str_replace('.', '_', $eventType), 'payload' => ['payment_id' => $paymentId], 'ip_address' => request()->ip()]);
+                    }
+                } else {
+                    $tx->update(['metadata' => $meta]);
+                }
+            }
+        }
+        return ['order_created' => false, 'process_note' => str_replace('.', '_', $eventType)];
+    }
+
+    protected function redactWebhookPayload(string $rawPayload): string
+    {
+        $decoded = json_decode($rawPayload, true);
+        if (! is_array($decoded)) {
+            return Str::limit($rawPayload, 4000);
+        }
+
+        $redact = function (mixed $node) use (&$redact) {
+            if (! is_array($node)) {
+                return $node;
+            }
+            $out = [];
+            foreach ($node as $key => $val) {
+                $lower = strtolower((string) $key);
+                if (in_array($lower, ['card', 'token', 'password', 'secret', 'signature', 'vpa', 'bank_account', 'upi', 'email', 'udf2'], true)) {
+                    $out[$key] = '[REDACTED]';
+                } elseif (in_array($lower, ['contact', 'phone', 'mobile', 'udf3'], true) && is_string($val)) {
+                    $digits = preg_replace('/\D+/', '', $val);
+                    $out[$key] = strlen($digits) >= 4 ? ('******' . substr($digits, -4)) : '[REDACTED]';
+                } else {
+                    $out[$key] = $redact($val);
+                }
+            }
+            return $out;
+        };
+
+        return (string) json_encode($redact($decoded), JSON_UNESCAPED_UNICODE);
     }
 
     protected function findExistingTransaction(?string $orderId, ?string $paymentId, ?string $ref): ?PaymentTransaction
@@ -916,11 +1424,14 @@ class RazorpayService
             }
 
             // Auto-create devotee account cleanly when direct gateway webhook carries mobile number
+            $candidateEmail = $paymentEntity['email'] ?? ($notes['email'] ?? null);
+            $safeEmail = ($candidateEmail && ! User::where('email', $candidateEmail)->exists()) ? $candidateEmail : null;
+
             return User::create([
                 'name' => ! empty($notes['name']) ? (string) $notes['name'] : ('Devotee ' . substr($tenDigits, -4)),
                 'phone' => $tenDigits,
                 'phone_country_code' => '+91',
-                'email' => $paymentEntity['email'] ?? ($notes['email'] ?? null),
+                'email' => $safeEmail,
                 'role' => 'user',
                 'is_active' => true,
                 'password' => Str::random(24),
@@ -945,7 +1456,7 @@ class RazorpayService
         }
 
         return Plan::where('slug', 'bhakti-vip')->where('is_active', true)->first()
-            ?? Plan::where('is_active', true)->orderBy('sort_order')->first();
+            ?? Plan::where('is_active', true)->orderBy('display_order')->first();
     }
 
     protected function createWebhookOrderTransaction(
@@ -968,7 +1479,7 @@ class RazorpayService
         if ($checkoutType === '') {
             $checkoutType = ($plan->trial_duration_days > 0 && (float) $plan->trial_price > 0 && $amount <= ((float) $plan->trial_price + 0.01))
                 ? 'trial'
-                : 'monthly';
+                : ($plan->billing_interval ?: 'quarterly');
         }
 
         $reference = ! empty($notes['transaction_reference'])
@@ -1052,7 +1563,7 @@ class RazorpayService
         $username = $this->settingOrConfig('phonepe_webhook_username', 'services.phonepe.webhook_username', '');
         $password = $this->settingOrConfig('phonepe_webhook_password', 'services.phonepe.webhook_password', '');
 
-        if ($authorization !== '' && ($username !== '' || $password !== '')) {
+        if ($authorization !== '' && $username !== '' && $password !== '') {
             $expectedHash = hash('sha256', $username . ':' . $password);
             $cleanAuth = trim(preg_replace('/^(SHA256|Bearer)\s+/i', '', $authorization));
             if (hash_equals($expectedHash, $cleanAuth)) {
@@ -1118,6 +1629,33 @@ class RazorpayService
             'processed' => true,
             'process_note' => $outcome['process_note'] ?? ($log->process_note ?: 'handled'),
         ]);
+    }
+
+    protected function nextInvoiceNumber(): string
+    {
+        $prefix = 'INV-PI-' . now()->format('Ym') . '-';
+        if (Schema::hasTable('app_settings')) {
+            try {
+                AppSetting::firstOrCreate(
+                    ['key' => 'invoice_sequence_counter'],
+                    ['value' => (string) PaymentTransaction::whereNotNull('invoice_number')->count(), 'group' => 'billing']
+                );
+            } catch (Throwable) {
+                // Another concurrent transaction initialized the counter row first
+            }
+
+            $row = AppSetting::where('key', 'invoice_sequence_counter')->lockForUpdate()->first();
+            if ($row) {
+                $existingCount = PaymentTransaction::whereNotNull('invoice_number')->count();
+                $nextSeq = max((int) $row->value, $existingCount) + 1;
+                $row->value = (string) $nextSeq;
+                $row->save();
+                return $prefix . str_pad((string) $nextSeq, 6, '0', STR_PAD_LEFT);
+            }
+        }
+
+        $seqNo = PaymentTransaction::whereNotNull('invoice_number')->lockForUpdate()->count() + 1;
+        return $prefix . str_pad((string) $seqNo, 6, '0', STR_PAD_LEFT);
     }
 
     protected function settingOrConfig(string $settingKey, string $configKey, mixed $default = null): string

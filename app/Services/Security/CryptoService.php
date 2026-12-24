@@ -13,14 +13,19 @@ class CryptoService
 
     public function __construct()
     {
-        $appKey = config('app.key');
+        $appKey = (string) config('app.key', '');
+        if ($appKey === '' && app()->environment('production')) {
+            throw new Exception('APP_KEY is required in production.');
+        }
+
         if (str_starts_with($appKey, 'base64:')) {
             $this->key = substr(base64_decode(substr($appKey, 7)), 0, 32);
         } else {
-            $this->key = substr(hash('sha256', $appKey ?: 'bhakti_default_secret_key_2026', true), 0, 32);
+            $this->key = substr(hash('sha256', $appKey, true), 0, 32);
         }
 
-        $this->streamSecret = env('STREAM_URL_SECRET', 'bhakti_streaming_signature_secret_998877');
+        $streamSecret = (string) config('services.stream.secret', '');
+        $this->streamSecret = $streamSecret !== '' ? $streamSecret : hash('sha256', $this->key);
     }
 
     /**
@@ -76,24 +81,22 @@ class CryptoService
     public function generateSignedStreamUrl(string $mediaType, int $mediaId, ?int $userId = null, int $ttlMinutes = 30): string
     {
         $expires = time() + ($ttlMinutes * 60);
-        $ip = request()->ip() ?? '127.0.0.1';
         $userKey = $userId ?? 0;
 
-        $message = "stream:{$mediaType}:{$mediaId}:{$userKey}:{$expires}:{$ip}";
+        // F-15 FIX: IP-binding removed. Mobile users change IP mid-session (carrier NAT, 4G/5G).
+        // The user ID + HMAC + expiry TTL is sufficient to prevent replay abuse.
+        $message = "stream:{$mediaType}:{$mediaId}:{$userKey}:{$expires}";
         $signature = hash_hmac('sha256', $message, $this->streamSecret);
 
         return route('api.v1.stream.play', [
-            'type' => $mediaType,
-            'id' => $mediaId,
+            'type'    => $mediaType,
+            'id'      => $mediaId,
             'expires' => $expires,
-            'user' => $userKey,
-            'sig' => $signature,
+            'user'    => $userKey,
+            'sig'     => $signature,
         ]);
     }
 
-    /**
-     * Validate signed streaming request parameters
-     */
     public function validateSignedStream(string $mediaType, int $mediaId, int $expires, int $userId, string $signature): bool
     {
         if (time() > $expires) {
@@ -101,14 +104,10 @@ class CryptoService
             return false;
         }
 
-        $ip = request()->ip() ?? '127.0.0.1';
-        $message = "stream:{$mediaType}:{$mediaId}:{$userId}:{$expires}:{$ip}";
+        // F-15 FIX: No IP in message — matches the generator above.
+        $message = "stream:{$mediaType}:{$mediaId}:{$userId}:{$expires}";
         $expectedSignature = hash_hmac('sha256', $message, $this->streamSecret);
 
-        // Also allow fallback without strict IP for mobile carrier switching
-        $fallbackMessage = "stream:{$mediaType}:{$mediaId}:{$userId}:{$expires}:*";
-        $fallbackSignature = hash_hmac('sha256', $fallbackMessage, $this->streamSecret);
-
-        return hash_equals($expectedSignature, $signature) || hash_equals($fallbackSignature, $signature);
+        return hash_equals($expectedSignature, $signature);
     }
 }

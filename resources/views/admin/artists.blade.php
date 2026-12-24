@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', __('Artists') . ' — ' . __('Bhakti Stream'))
+@section('title', __('Artists') . ' — ' . 'Aasthavani Admin')
 @section('header_title', __('Artists'))
 
 @section('content')
@@ -74,7 +74,7 @@
                 <label style="display:flex;align-items:center;gap:0.5rem;"><input type="checkbox" name="is_featured" value="1"> Featured on Homepage</label>
             </div>
             <div class="admin-modal-footer">
-                <button type="button" onclick="closeModal('addArtistModal')" class="btn-outline">{{ __('Close') }}</button>
+                <button type="button" onclick="closeModal('addArtistModal')" class="btn-outline" style="color: var(--text-heading); border-color: var(--border-subtle);">{{ __('Close') }}</button>
                 <button type="submit" class="btn-gold">{{ __('Save') }}</button>
             </div>
         </form>

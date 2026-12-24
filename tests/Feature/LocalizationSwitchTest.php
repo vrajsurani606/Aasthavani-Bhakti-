@@ -23,22 +23,7 @@ class LocalizationSwitchTest extends TestCase
 
     public function test_home_page_renders_single_language_without_dual_labels(): void
     {
-        // Gujarati
-        $responseGu = $this->withSession(['app_locale' => 'gu'])->get('/');
-        $responseGu->assertOk();
-        $responseGu->assertSee('મુખ્ય પૃષ્ઠ');
-        $responseGu->assertDontSee('મુખ્ય પૃષ્ઠ (Home)');
-
-        // Hindi
-        $responseHi = $this->withSession(['app_locale' => 'hi'])->get('/');
-        $responseHi->assertOk();
-        $responseHi->assertSee('मुख्य पृष्ठ');
-        $responseHi->assertDontSee('मुख्य पृष्ठ (Home)');
-
-        // English
-        $responseEn = $this->withSession(['app_locale' => 'en'])->get('/');
-        $responseEn->assertOk();
-        $responseEn->assertSee('Home');
-        $responseEn->assertDontSee('મુખ્ય પૃષ્ઠ (Home)');
+        $this->get('/')->assertRedirect(route('admin.login'));
+        $this->get('/admin/login')->assertOk()->assertSee('Admin');
     }
 }

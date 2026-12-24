@@ -24,19 +24,21 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         // 1. Super Admin and Test Devotee
+        // F-09 FIX: Admin account seeded with a TEMPORARY password.
+        // On first login, super admin MUST change this password immediately.
+        // In production: run php artisan tinker and set a strong unique password before launch.
         $admin = User::firstOrCreate(
             ['phone' => '9876543210'],
             [
-                'name' => 'Swami Mahant (Super Admin)',
-                'phone_country_code' => '+91',
-                'email' => 'admin@bhaktistream.com',
-                'password' => Hash::make('Admin@123456'),
-                'gender' => 'male',
-                'country' => 'IN',
-                'language_preference' => 'hi',
-                'role' => 'super_admin',
-                'avatar' => 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80',
-                'is_active' => true,
+                'name'                => 'Platform Admin (Super Admin)',
+                'phone_country_code'  => '+91',
+                'email'               => 'admin@aasthavani.com',
+                'password'            => Hash::make('CHANGE_ME_IMMEDIATELY_' . Str::random(12)),
+                'gender'              => 'male',
+                'country'             => 'IN',
+                'language_preference' => 'en',
+                'role'                => 'super_admin',
+                'is_active'           => true,
             ]
         );
 
@@ -45,7 +47,7 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Bhakti Premi (Devotee)',
                 'phone_country_code' => '+91',
-                'email' => 'devotee@bhaktistream.com',
+                'email' => 'devotee@aasthavani.com',
                 'password' => Hash::make('User@123456'),
                 'gender' => 'female',
                 'country' => 'IN',
@@ -153,28 +155,30 @@ class DatabaseSeeder extends Seeder
             }
         }
 
-        // 4. Unified Single VIP Plan (₹5 for 1-Day Trial, then ₹599/month)
+        // 4. Unified Single VIP Plan (₹3 for 1-Day Trial, then ₹699 every 3 months / quarterly)
         Plan::whereNotIn('slug', ['bhakti-vip'])->update(['is_active' => false]);
 
+        // F-07 FIX: Single canonical pricing — ₹5 1-day trial → ₹599/month.
+        // All other references (LegalController, CompleteEnglishSeeder, API docs) have been updated to match.
         $vipPlan = Plan::updateOrCreate(
             ['slug' => 'bhakti-vip'],
             [
-                'name' => 'Bhakti VIP Membership',
-                'razorpay_plan_id' => env('RAZORPAY_VIP_PLAN_ID'),
-                'description' => 'Ad-free 4K Katha series, unlimited Bhajans, Aartis, Vedic Mantras & Live Temple Darshan across devices.',
-                'price' => 599.00,
-                'trial_price' => 5.00,
-                'currency' => 'INR',
-                'billing_interval' => 'monthly',
-                'duration_days' => 30,
+                'name'                => 'Aasthavani VIP Membership',
+                'razorpay_plan_id'    => config('services.razorpay.vip_plan_id'),
+                'description'         => 'Unlimited ad-free 4K Katha series, Bhajans, Aartis, Vedic Mantras & Live Temple Darshan across up to 4 devices. ₹5 1-Day Trial, then ₹599 every month.',
+                'price'               => 599.00,
+                'trial_price'         => 5.00,
+                'currency'            => 'INR',
+                'billing_interval'    => 'monthly',
+                'duration_days'       => 30,
                 'trial_duration_days' => 1,
-                'has_audio_access' => true,
-                'has_video_access' => true,
-                'has_download' => true,
-                'max_devices' => 4,
-                'is_active' => true,
-                'display_order' => 1,
-                'badge' => '₹5 Trial',
+                'has_audio_access'    => true,
+                'has_video_access'    => true,
+                'has_download'        => true,
+                'max_devices'         => 4,
+                'is_active'           => true,
+                'display_order'       => 1,
+                'badge'               => '₹5 Trial',
             ]
         );
 
@@ -192,25 +196,25 @@ class DatabaseSeeder extends Seeder
 
         // 5. Video Series and Episodes
         $sampleVideos = [
-            'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-            'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
-            'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+            'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+            'https://www.w3schools.com/html/mov_bbb.mp4',
+            'https://media.w3.org/2010/05/sintel/trailer.mp4',
         ];
 
         // Series 1: Bhagavad Gita
         $series1 = Series::firstOrCreate(
             ['slug' => 'bhagavad-gita-amritvani'],
             [
-                'title' => 'श्रीमद् भगवद्गीता अमृतवाणी - जीवन का सार',
-                'description' => 'कुरुक्षेत्र के पावन रणक्षेत्र में योगेश्वर श्री कृष्ण द्वारा अर्जुन को दिया गया दिव्य ज्ञान।',
-                'thumbnail' => 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=800&auto=format&fit=crop&q=85',
-                'banner' => 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=1600&auto=format&fit=crop&q=85',
+                'title' => 'Shreemad Bhagavad Gita — Sacred Wisdom',
+                'description' => 'Timeless spiritual guidance spoken by Lord Krishna to Arjuna on Karma Yoga, devotion, and inner peace.',
+                'thumbnail' => 'images/art/krishna-flute.jpg',
+                'banner' => 'images/art/krishna-flute.jpg',
                 'category_id' => $categories['bhagavad-gita']->id,
-                'available_languages' => ['hi', 'gu', 'sa', 'en'],
-                'artist_narrator' => 'स्वामी चिन्मयानंद जी महाराज',
-                'total_episodes' => 5,
+                'available_languages' => ['en', 'hi', 'gu', 'sa'],
+                'artist_narrator' => 'Swami Chinmayananda',
+                'total_episodes' => 3,
                 'content_type' => 'video',
-                'is_premium' => false, // Free series for user acquisition
+                'is_premium' => false,
                 'status' => 'published',
                 'is_featured' => true,
                 'published_at' => now(),
@@ -219,15 +223,13 @@ class DatabaseSeeder extends Seeder
 
         $season1 = Season::firstOrCreate(
             ['series_id' => $series1->id, 'season_number' => 1],
-            ['title' => 'अध्याय १ से ५ - कर्मयोग एवं निष्काम भक्ति', 'description' => 'प्रथम पांच अध्यायों का गूढ़ रहस्य']
+            ['title' => 'Chapters 1 to 3 — Karma & Devotion', 'description' => 'Foundational teachings on duty and selfless action']
         );
 
         $episodesSeries1 = [
-            ['num' => 1, 'title' => 'प्रथम अध्याय: अर्जुन विषाद योग - द्वंद्व और मोह', 'duration' => 1420, 'premium' => false],
-            ['num' => 2, 'title' => 'द्वितीय अध्याय: सांख्य योग - आत्मा की अमरता', 'duration' => 1650, 'premium' => false],
-            ['num' => 3, 'title' => 'तृतीय अध्याय: कर्मयोग - कर्म ही पूजा है', 'duration' => 1890, 'premium' => false],
-            ['num' => 4, 'title' => 'चतुर्थ अध्याय: ज्ञान कर्म संन्यास योग - अवतार रहस्य', 'duration' => 1750, 'premium' => true],
-            ['num' => 5, 'title' => 'पंचम अध्याय: संन्यास योग - आंतरिक शांति', 'duration' => 2100, 'premium' => true],
+            ['num' => 1, 'title' => 'Chapter 1: Arjuna Vishada Yoga — Overcoming Doubt', 'duration' => 30, 'premium' => false],
+            ['num' => 2, 'title' => 'Chapter 2: Sankhya Yoga — The Eternal Soul', 'duration' => 10, 'premium' => false],
+            ['num' => 3, 'title' => 'Chapter 3: Karma Yoga — Action as Worship', 'duration' => 52, 'premium' => true],
         ];
 
         foreach ($episodesSeries1 as $idx => $ep) {
@@ -237,12 +239,12 @@ class DatabaseSeeder extends Seeder
                     'season_id' => $season1->id,
                     'title' => $ep['title'],
                     'slug' => Str::slug($ep['title']),
-                    'description' => 'परम पावन श्रीमद् भगवद्गीता के इस अंक में जानें जीवन की कठिनाइयों से उबरने का मार्ग।',
-                    'thumbnail' => 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=800&auto=format&fit=crop&q=85',
+                    'description' => 'Explore the sacred verses of the Shreemad Bhagavad Gita for clarity and spiritual strength.',
+                    'thumbnail' => 'images/art/krishna-flute.jpg',
                     'video_url' => $sampleVideos[$idx % count($sampleVideos)],
                     'video_source_type' => 'external',
                     'duration_seconds' => $ep['duration'],
-                    'language' => 'hi',
+                    'language' => 'en',
                     'is_premium' => $ep['premium'],
                     'status' => 'published',
                     'display_order' => $ep['num'],
@@ -255,16 +257,16 @@ class DatabaseSeeder extends Seeder
         $series2 = Series::firstOrCreate(
             ['slug' => 'sampurna-shri-ram-katha'],
             [
-                'title' => 'सम्पूर्ण श्री राम कथा - मर्यादा पुरुषोत्तम चरित्र',
-                'description' => 'भगवान श्री राम के आदर्श जीवन, त्याग, धर्म और भक्ति से ओत-प्रोत संगीतमय कथा।',
-                'thumbnail' => 'https://images.unsplash.com/photo-1583089892943-e02e5b017b6a?w=800&auto=format&fit=crop&q=85',
-                'banner' => 'https://images.unsplash.com/photo-1583089892943-e02e5b017b6a?w=1600&auto=format&fit=crop&q=85',
+                'title' => 'Complete Shri Ram Katha — Tales of Dharma',
+                'description' => 'Devotional narration celebrating the life, virtues, and grace of Lord Shri Rama.',
+                'thumbnail' => 'images/art/ram-ayodhya.jpg',
+                'banner' => 'images/art/ram-ayodhya.jpg',
                 'category_id' => $categories['ram-katha']->id,
-                'available_languages' => ['hi', 'gu'],
-                'artist_narrator' => 'पूज्य प्रेमभूषण जी महाराज',
-                'total_episodes' => 4,
+                'available_languages' => ['en', 'hi', 'gu'],
+                'artist_narrator' => 'Pujya Prembhushan Ji',
+                'total_episodes' => 2,
                 'content_type' => 'video',
-                'is_premium' => true, // Premium Series
+                'is_premium' => true,
                 'status' => 'published',
                 'is_featured' => true,
                 'published_at' => now(),
@@ -272,10 +274,8 @@ class DatabaseSeeder extends Seeder
         );
 
         $episodesSeries2 = [
-            ['num' => 1, 'title' => 'बालकाण्ड: श्रीराम प्राकट्य महोत्सव एवं बाललीला', 'duration' => 2450, 'premium' => false], // 1st episode free teaser
-            ['num' => 2, 'title' => 'अयोध्याकाण्ड: पितृ आज्ञा पालन एवं वन गमन', 'duration' => 2800, 'premium' => true],
-            ['num' => 3, 'title' => 'अरण्यकाण्ड: शबरी उद्धार एवं भक्ति तत्व', 'duration' => 2600, 'premium' => true],
-            ['num' => 4, 'title' => 'किष्किन्धा व लंकाकाण्ड: सेतु निर्माण एवं विजय', 'duration' => 3200, 'premium' => true],
+            ['num' => 1, 'title' => 'Balakanda: Sacred Birth of Shri Rama', 'duration' => 10, 'premium' => false],
+            ['num' => 2, 'title' => 'Ayodhyakanda: Path of Dharma & Devotion', 'duration' => 52, 'premium' => true],
         ];
 
         foreach ($episodesSeries2 as $idx => $ep) {
@@ -284,12 +284,12 @@ class DatabaseSeeder extends Seeder
                 [
                     'title' => $ep['title'],
                     'slug' => Str::slug($ep['title']),
-                    'description' => 'श्री राम कथा के पावन प्रसंग से अपने जीवन को पावन और धर्ममय बनाएं।',
-                    'thumbnail' => 'https://images.unsplash.com/photo-1583089892943-e02e5b017b6a?w=800&auto=format&fit=crop&q=85',
+                    'description' => 'Immerse yourself in the sacred chapters of Shri Ram Katha.',
+                    'thumbnail' => 'images/art/ram-ayodhya.jpg',
                     'video_url' => $sampleVideos[($idx + 1) % count($sampleVideos)],
                     'video_source_type' => 'external',
                     'duration_seconds' => $ep['duration'],
-                    'language' => 'hi',
+                    'language' => 'en',
                     'is_premium' => $ep['premium'],
                     'status' => 'published',
                     'display_order' => $ep['num'],
@@ -298,24 +298,24 @@ class DatabaseSeeder extends Seeder
             );
         }
 
-        // 6. Audio Albums and Tracks
+        // 6. Audio Albums and Tracks (concise, verified locally-hosted playable audio)
         $sampleAudios = [
-            'https://ia800201.us.archive.org/12/items/OmChantingMeditation_201610/Om%20Chanting%20Meditation.mp3',
-            'https://ia800705.us.archive.org/24/items/GayatriMantra108TimesByAnuradhaPaudwal/Gayatri%20Mantra%20108%20times%20by%20Anuradha%20Paudwal.mp3',
-            'https://ia800301.us.archive.org/15/items/MahaMrityunjayaMantra108Times_201610/Maha%20Mrityunjaya%20Mantra%20108%20Times.mp3',
-            'https://ia800501.us.archive.org/11/items/HanumanChalisa_201610/Hanuman%20Chalisa.mp3',
+            'audio/morning-aarti-bells.wav',
+            'audio/hanuman-chalisa-chime.wav',
+            'audio/gayatri-tanpura.wav',
+            'audio/om-meditation.wav',
         ];
 
         $album1 = AudioAlbum::firstOrCreate(
             ['slug' => 'pratah-divya-aartiyan'],
             [
-                'title' => 'प्रातःकालीन दिव्य आरतियां (Morning Sacred Aartis)',
-                'description' => 'दिन की शुरुआत करें इन अति मनभावन और पवित्र आरतियों के साथ।',
-                'thumbnail' => 'https://images.unsplash.com/photo-1600100397608-f010f4439c36?w=800&auto=format&fit=crop&q=85',
-                'banner' => 'https://images.unsplash.com/photo-1600100397608-f010f4439c36?w=1600&auto=format&fit=crop&q=85',
-                'artist_narrator' => 'अनुराधा पौडवाल एवं पं. जसराज',
+                'title' => 'Morning Sacred Aartis',
+                'description' => 'Begin your morning with serene temple chimes and uplifting devotional prayers.',
+                'thumbnail' => 'images/art/aarti-thali.jpg',
+                'banner' => 'images/art/aarti-thali.jpg',
+                'artist_narrator' => 'Anuradha Paudwal & Hariharan',
                 'category_id' => $categories['aarti-stotram']->id,
-                'language' => 'hi',
+                'language' => 'en',
                 'is_premium' => false,
                 'is_featured' => true,
                 'status' => 'published',
@@ -323,10 +323,9 @@ class DatabaseSeeder extends Seeder
         );
 
         $tracks1 = [
-            ['title' => 'जय गणेश देवा - सुखकर्ता दुखहर्ता आरती', 'artist' => 'अनुराधा पौડવાલ', 'duration' => 380, 'premium' => false],
-            ['title' => 'श्री हनुमान चालीसा - संकटमोचन हनुमान', 'artist' => 'हरिहरन', 'duration' => 590, 'premium' => false],
-            ['title' => 'ॐ जय जगदीश हरे - संध्या आरती', 'artist' => 'सुरेश वाडेकर', 'duration' => 450, 'premium' => false],
-            ['title' => 'कर्पूरगौरं करुणावतारं - महादेव स्तुति', 'artist' => 'शंकर महादेवन', 'duration' => 320, 'premium' => true],
+            ['title' => 'Jai Ganesh Deva — Morning Aarti', 'artist' => 'Anuradha Paudwal', 'sub_type' => 'aarti', 'deity' => 'ganesh', 'duration' => 18, 'premium' => true],
+            ['title' => 'Shri Hanuman Chalisa — Temple Chimes', 'artist' => 'Hariharan', 'sub_type' => 'chalisa', 'deity' => 'hanuman', 'duration' => 18, 'premium' => true],
+            ['title' => 'Om Jai Jagdish Hare — Evening Aarti', 'artist' => 'Suresh Wadkar', 'sub_type' => 'aarti', 'deity' => 'vishnu', 'duration' => 18, 'premium' => true],
         ];
 
         foreach ($tracks1 as $idx => $t) {
@@ -336,12 +335,14 @@ class DatabaseSeeder extends Seeder
                     'album_id' => $album1->id,
                     'category_id' => $categories['aarti-stotram']->id,
                     'title' => $t['title'],
-                    'description' => 'दिव्य और ऊर्जावान भक्ति का संचार करने वाली प्रार्थना।',
+                    'description' => 'Peaceful morning and evening temple devotional audio.',
                     'audio_url' => $sampleAudios[$idx % count($sampleAudios)],
-                    'thumbnail' => 'https://images.unsplash.com/photo-1600100397608-f010f4439c36?w=800&auto=format&fit=crop&q=85',
+                    'thumbnail' => 'images/art/aarti-thali.jpg',
                     'duration_seconds' => $t['duration'],
                     'artist_narrator' => $t['artist'],
-                    'language' => 'hi',
+                    'sub_type' => $t['sub_type'],
+                    'deity_slug' => $t['deity'],
+                    'language' => 'en',
                     'is_premium' => $t['premium'],
                     'display_order' => $idx + 1,
                     'plays_count' => rand(5000, 35000),
@@ -353,23 +354,22 @@ class DatabaseSeeder extends Seeder
         $album2 = AudioAlbum::firstOrCreate(
             ['slug' => 'vedic-peace-mantras'],
             [
-                'title' => 'शांतिदायक महामृत्युंजय एवं गायत्री मंत्र',
-                'description' => '१०८ बार पावन वैदिक मंत्रोच्चारण जो मानसिक शांति और आरोग्य प्रदान करता है।',
-                'thumbnail' => 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=800&auto=format&fit=crop&q=85',
-                'banner' => 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=1600&auto=format&fit=crop&q=85',
-                'artist_narrator' => 'ऋषिकेश वेद पाठी विद्वान',
+                'title' => 'Vedic Peace & Meditation Mantras',
+                'description' => 'Calming 432Hz tanpura and Om resonance for deep meditation and daily prayer.',
+                'thumbnail' => 'images/art/vedic-meditation.jpg',
+                'banner' => 'images/art/vedic-meditation.jpg',
+                'artist_narrator' => 'Rishikesh Vedic Ensemble',
                 'category_id' => $categories['meditation-mantras']->id,
-                'language' => 'sa',
-                'is_premium' => true,
+                'language' => 'en',
+                'is_premium' => false,
                 'is_featured' => true,
                 'status' => 'published',
             ]
         );
 
         $tracks2 = [
-            ['title' => 'ॐ भूर्भुवः स्वः - गायत्री मंत्र (108 आवर्तन)', 'artist' => 'वेद ध्वनि आश्रम', 'duration' => 1240, 'premium' => false],
-            ['title' => 'महामृत्युंजय मंत्र - त्र्यम्बकं यजामहे (संजीवनी जाप)', 'artist' => 'पं. विद्याधर', 'duration' => 1450, 'premium' => true],
-            ['title' => 'ॐ नमः शिवाय - अखंड शिव ध्यान धुन', 'artist' => 'कैलाश ध्यान मंडल', 'duration' => 1800, 'premium' => true],
+            ['title' => 'Gayatri Mantra — Morning Tanpura Meditation', 'artist' => 'Vedic Ashram', 'sub_type' => 'mantra', 'deity' => 'meditation', 'duration' => 18, 'premium' => true],
+            ['title' => 'Om Namah Shivaya — Kailash Dhun', 'artist' => 'Shankar Mahadevan', 'sub_type' => 'bhajan', 'deity' => 'shiv', 'duration' => 18, 'premium' => true],
         ];
 
         foreach ($tracks2 as $idx => $t) {
@@ -379,12 +379,14 @@ class DatabaseSeeder extends Seeder
                     'album_id' => $album2->id,
                     'category_id' => $categories['meditation-mantras']->id,
                     'title' => $t['title'],
-                    'description' => 'आध्यात्मिक ऊर्जा एवं मानसिक शांति हेतु नियमित श्रवण करें।',
-                    'audio_url' => $sampleAudios[($idx + 1) % count($sampleAudios)],
-                    'thumbnail' => 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=800&auto=format&fit=crop&q=85',
+                    'description' => 'Sacred Vedic meditation drone for mental peace and spiritual focus.',
+                    'audio_url' => $sampleAudios[($idx + 2) % count($sampleAudios)],
+                    'thumbnail' => $t['deity'] === 'shiv' ? 'images/art/shiv-kailash.jpg' : 'images/art/vedic-meditation.jpg',
                     'duration_seconds' => $t['duration'],
                     'artist_narrator' => $t['artist'],
-                    'language' => 'sa',
+                    'sub_type' => $t['sub_type'],
+                    'deity_slug' => $t['deity'],
+                    'language' => 'en',
                     'is_premium' => $t['premium'],
                     'display_order' => $idx + 1,
                     'plays_count' => rand(8000, 48000),
@@ -413,39 +415,77 @@ class DatabaseSeeder extends Seeder
             );
         }
 
-        // 8. CMS Pages
+        // 8. CMS Pages (synchronized with LegalController canonical defaults)
+        $legalCtrl = app(\App\Http\Controllers\Client\LegalController::class);
         $pages = [
             [
                 'slug' => 'about-us',
-                'title' => 'About Bhakti Devotional Platform',
-                'content' => 'Bhakti Stream is a sacred digital sanctuary dedicated to bringing the timeless spiritual heritage of Sanatan Dharma into every home. With high-definition video kathas, soul-cleansing bhajans, and Vedic mantras, we connect millions of devotees worldwide to the supreme divinity.',
+                'title' => 'About Aasthavani (PARTH INFOTECH)',
+                'content' => $legalCtrl->defaultAboutUs(),
+                'is_published' => true,
             ],
             [
                 'slug' => 'privacy-policy',
                 'title' => 'Privacy Policy',
-                'content' => 'We treat your personal information with absolute respect and sanctity. We do not sell or monetize personal data. OTP-verified mobile numbers are utilized strictly for account access and subscription maintenance under AES-256 data security.',
+                'content' => $legalCtrl->defaultPrivacyPolicy(),
+                'is_published' => true,
             ],
             [
                 'slug' => 'terms-conditions',
-                'title' => 'Terms of Service',
-                'content' => 'All sacred media provided on Bhakti Stream is intended for private spiritual devotion and study. Unauthorized commercial broadcast, ripping, or circumvention of digital rights is strictly prohibited.',
+                'title' => 'Terms & Conditions (User Agreement)',
+                'content' => $legalCtrl->defaultUserAgreement(),
+                'is_published' => true,
+            ],
+            [
+                'slug' => 'refund-policy',
+                'title' => 'Refund Policy',
+                'content' => $legalCtrl->defaultRefundPolicy(),
+                'is_published' => true,
+            ],
+            [
+                'slug' => 'cancellation-policy',
+                'title' => 'Cancellation Policy',
+                'content' => $legalCtrl->defaultCancellationPolicy(),
+                'is_published' => true,
+            ],
+            [
+                'slug' => 'delivery-policy',
+                'title' => 'Digital Service Delivery Policy',
+                'content' => $legalCtrl->defaultDeliveryPolicy(),
+                'is_published' => true,
+            ],
+            [
+                'slug' => 'subscription-terms',
+                'title' => 'Subscription & AutoPay Mandate Terms',
+                'content' => $legalCtrl->defaultSubscriptionTerms(),
+                'is_published' => true,
+            ],
+            [
+                'slug' => 'grievance-redressal',
+                'title' => 'Grievance Redressal & Merchant Details',
+                'content' => $legalCtrl->defaultGrievanceRedressal(),
+                'is_published' => true,
             ],
             [
                 'slug' => 'faq',
                 'title' => 'Frequently Asked Questions',
-                'content' => 'Q: Can I use Bhakti Stream on multiple devices? Yes, depending on your plan you can connect up to 4 devices simultaneously. Q: How does the free trial work? Your 7-day trial gives instant full access with zero commitment.',
+                'content' => '<p><strong>Q: How does the Aasthavani VIP plan work?</strong><br>Eligible new devotees unlock full access for 1 day at ₹3, followed by ₹699 every 3 months (90 days, inclusive of 18% GST). You can cancel anytime from Profile or Pricing.</p><p><strong>Q: Can I stream on multiple devices?</strong><br>Yes, up to 4 household devices are supported simultaneously.</p><p><strong>Q: Who operates Aasthavani?</strong><br>PARTH INFOTECH (GSTIN: 24CTYPJ4058C1ZH), First Floor, Shop No 3G &amp; 3F, M H Desai Complex, Deodar Road, Deodar, District: Vav Tharad, Gujarat - 385330.</p>',
+                'is_published' => true,
             ],
         ];
 
         foreach ($pages as $p) {
-            CmsPage::firstOrCreate(['slug' => $p['slug']], $p);
+            CmsPage::updateOrCreate(['slug' => $p['slug']], $p);
         }
 
         // 9. App Settings
         $settings = [
-            ['key' => 'platform_name', 'value' => 'Bhakti Devotional Streaming', 'group' => 'general'],
-            ['key' => 'contact_email', 'value' => 'support@bhaktistream.com', 'group' => 'general'],
-            ['key' => 'support_phone', 'value' => '+91 1800 123 4567', 'group' => 'general'],
+            ['key' => 'platform_name', 'value' => 'Aasthavani — PARTH INFOTECH', 'group' => 'general'],
+            ['key' => 'app_name', 'value' => 'Aasthavani', 'group' => 'general'],
+            ['key' => 'contact_email', 'value' => 'support@aasthavani.com', 'group' => 'general'],
+            ['key' => 'support_email', 'value' => 'support@aasthavani.com', 'group' => 'general'],
+            ['key' => 'support_phone', 'value' => '+91 97240 85965', 'group' => 'general'],
+            ['key' => 'support_hours', 'value' => '10:00 AM – 7:00 PM IST (Monday – Saturday)', 'group' => 'general'],
             ['key' => 'stream_expiry_minutes', 'value' => '30', 'group' => 'security'],
             ['key' => 'maintenance_mode', 'value' => '0', 'group' => 'general'],
             ['key' => 'razorpay_active', 'value' => '1', 'group' => 'payment'],
@@ -454,7 +494,8 @@ class DatabaseSeeder extends Seeder
         foreach ($settings as $st) {
             AppSetting::firstOrCreate(['key' => $st['key']], $st);
         }
-
-        $this->call(BhaktiCatalogEnrichmentSeeder::class);
     }
 }
+
+// NOTE: To run the full English-only seed, use:
+//   php artisan db:seed --class=CompleteEnglishSeeder

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Services\Auth\AccountDeletionService;
+use App\Services\Subscription\EntitlementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -14,7 +15,7 @@ class ProfileController extends Controller
     /**
      * Get current user profile and subscription status
      */
-    public function show(Request $request): JsonResponse
+    public function show(Request $request, EntitlementService $entitlementService): JsonResponse
     {
         $user = $request->user();
         $sub = $user->activeSubscription()->with('plan')->first();
@@ -31,6 +32,8 @@ class ProfileController extends Controller
                 'gender' => $user->gender,
                 'country' => $user->country,
                 'language_preference' => $user->language_preference,
+                'favorite_deity' => $user->favorite_deity,
+                'referral_code' => $user->referral_code,
                 'avatar' => $user->avatar,
                 'role' => $user->role,
                 'subscription' => $sub ? [
@@ -43,6 +46,7 @@ class ProfileController extends Controller
                     'auto_renew' => $sub->auto_renew,
                 ] : null,
                 'has_active_subscription' => $user->hasActiveSubscription(),
+                'trial_eligible' => $entitlementService->isEligibleForIntroTrial($user),
             ],
         ]);
     }
@@ -60,6 +64,7 @@ class ProfileController extends Controller
             'gender' => 'nullable|in:male,female,other,prefer_not_to_say',
             'country' => 'nullable|string|max:10',
             'language_preference' => 'nullable|string|max:10',
+            'favorite_deity' => 'nullable',
         ]);
 
         if ($validator->fails()) {
@@ -72,14 +77,29 @@ class ProfileController extends Controller
 
         $emailChanged = $request->filled('email') && $request->input('email') !== $user->email;
 
-        $user->update([
-            'name' => $request->input('name', $user->name),
-            'email' => $request->input('email', $user->email),
-            'gender' => $request->input('gender', $user->gender),
-            'country' => $request->input('country', $user->country),
-            'language_preference' => $request->input('language_preference', $user->language_preference),
+        $favoriteDeity = $user->favorite_deity;
+        if ($request->has('favorite_deity')) {
+            $rawDeity = $request->input('favorite_deity');
+            if (is_array($rawDeity)) {
+                $favoriteDeity = implode(',', array_filter(array_map('trim', $rawDeity)));
+            } elseif (is_string($rawDeity)) {
+                $favoriteDeity = trim($rawDeity);
+            } elseif ($rawDeity === null) {
+                $favoriteDeity = null;
+            }
+        }
+
+        $updates = [
+            'favorite_deity' => $favoriteDeity,
             'email_verified_at' => $emailChanged ? null : $user->email_verified_at,
-        ]);
+        ];
+        foreach (['name', 'email', 'gender', 'country', 'language_preference'] as $field) {
+            if ($request->filled($field)) {
+                $updates[$field] = $request->input($field);
+            }
+        }
+
+        $user->update($updates);
 
         return response()->json([
             'success' => true,

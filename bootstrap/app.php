@@ -13,23 +13,28 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->validateCsrfTokens(except: [
-            'payment/api/*',
+            // F-11 FIX: Exact paths only — no wildcards. Each exemption is a specific webhook receiver.
             'payment/api/webhook',
             'payment/api/redirect',
             'payment/webhook',
             'api/v1/payments/webhook',
-            'api/v1/webhooks/*',
-            'api/webhooks/*',
-            'webhooks/*',
+            'api/v1/webhooks/plan-activation',
             'webhook',
         ]);
         $middleware->web(append: [
             \App\Http\Middleware\SetLocale::class,
+            \App\Http\Middleware\EnsureActiveWebUser::class,
         ]);
-        $middleware->redirectGuestsTo(fn (\Illuminate\Http\Request $request) => route('admin.login'));
+        $middleware->redirectGuestsTo(function (\Illuminate\Http\Request $request) {
+            return $request->is('admin', 'admin/*') ? route('admin.login') : route('client.home');
+        });
+        if ($proxies = env('TRUSTED_PROXIES')) {
+            $middleware->trustProxies(at: array_map('trim', explode(',', (string) $proxies)));
+        }
         $middleware->append(\App\Http\Middleware\SecureHeaders::class);
         $middleware->alias([
             'admin' => \App\Http\Middleware\AdminOnly::class,
+            'admin.role' => \App\Http\Middleware\EnsureAdminRole::class,
             'entitlement' => \App\Http\Middleware\EnforceEntitlement::class,
             'signed.stream' => \App\Http\Middleware\VerifySignedStream::class,
         ]);
@@ -42,6 +47,6 @@ return Application::configure(basePath: dirname(__DIR__))
                     'message' => 'Unauthenticated access.',
                 ], 401);
             }
-            return redirect()->guest(route('admin.login'));
+            return redirect()->guest($request->is('admin', 'admin/*') ? route('admin.login') : route('client.home'));
         });
     })->create();

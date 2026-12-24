@@ -5,12 +5,58 @@ namespace App\Http\Controllers\Client;
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
 use App\Models\CmsPage;
+use App\Models\SupportRequest;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 
 class LegalController extends Controller
 {
+    public function contact()
+    {
+        $supportEmail = (string) (AppSetting::get('support_email') ?: AppSetting::get('contact_email') ?: 'support@aasthavani.com');
+        $supportPhone = (string) (AppSetting::get('support_phone') ?: '+91 97240 85965');
+        $supportHours = (string) (AppSetting::get('support_hours') ?: '10:00 AM – 7:00 PM IST (Monday – Saturday)');
+
+        return view('client.contact', compact('supportEmail', 'supportPhone', 'supportHours'));
+    }
+
+    public function submitContact(Request $request)
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:120',
+            'phone' => 'nullable|string|max:20',
+            'email' => 'nullable|email|max:150',
+            'subject' => 'required|string|max:200',
+            'message' => 'required|string|min:10|max:4000',
+        ]);
+
+        $user = Auth::user();
+        $ticketRef = 'SUP-' . strtoupper(Str::random(8));
+
+        SupportRequest::create([
+            'ticket_reference' => $ticketRef,
+            'user_id' => $user?->id,
+            'name' => $data['name'],
+            'phone' => $data['phone'] ?? $user?->phone,
+            'email' => $data['email'] ?? $user?->email,
+            'subject' => $data['subject'],
+            'message' => $data['message'],
+            'status' => 'open',
+        ]);
+
+        return back()->with('success', "Thank you! Your support ticket {$ticketRef} has been created. We will respond within 24 hours.");
+    }
+
     /**
      * About Us Page
      */
+    protected function planTrialPrice(): string   { return (string) (\App\Models\Plan::where('slug','bhakti-vip')->value('trial_price') ?? '5'); }
+    protected function planRecurringPrice(): string { return (string) (\App\Models\Plan::where('slug','bhakti-vip')->value('price') ?? '599'); }
+    protected function planTrialDays(): string     { return (string) (\App\Models\Plan::where('slug','bhakti-vip')->value('trial_duration_days') ?? '1'); }
+    protected function planInterval(): string      { return (string) (\App\Models\Plan::where('slug','bhakti-vip')->value('billing_interval') ?? 'monthly'); }
+    protected function planDurationDays(): string  { return (string) (\App\Models\Plan::where('slug','bhakti-vip')->value('duration_days') ?? '30'); }
+
     public function about()
     {
         return $this->renderLegalView(
@@ -51,7 +97,7 @@ class LegalController extends Controller
     }
 
     /**
-     * Refund & Cancellation Policy Page
+     * Refund Policy Page
      */
     public function refund()
     {
@@ -61,6 +107,62 @@ class LegalController extends Controller
             __('Refund Policy'),
             'refund',
             $this->defaultRefundPolicy()
+        );
+    }
+
+    /**
+     * Dedicated Cancellation Policy Page
+     */
+    public function cancellation()
+    {
+        return $this->renderLegalView(
+            'cancellation_policy',
+            'cancellation-policy',
+            'Cancellation Policy',
+            'cancellation',
+            $this->defaultCancellationPolicy()
+        );
+    }
+
+    /**
+     * Digital Service Delivery Policy Page
+     */
+    public function delivery()
+    {
+        return $this->renderLegalView(
+            'delivery_policy',
+            'delivery-policy',
+            'Digital Service Delivery Policy',
+            'delivery',
+            $this->defaultDeliveryPolicy()
+        );
+    }
+
+    /**
+     * Subscription & Recurring AutoPay Mandate Terms Page
+     */
+    public function subscriptionTerms()
+    {
+        return $this->renderLegalView(
+            'subscription_terms',
+            'subscription-terms',
+            'Subscription & AutoPay Terms',
+            'subscription-terms',
+            $this->defaultSubscriptionTerms()
+        );
+    }
+
+    /**
+     * Grievance Redressal Officer Page (IT Rules / DPDP / RBI Compliance)
+     */
+    public function grievance()
+    {
+        return $this->renderLegalView(
+            'grievance_redressal',
+            'grievance-redressal',
+            'Grievance Redressal',
+            'grievance',
+            $this->defaultGrievanceRedressal()
         );
     }
 
@@ -93,79 +195,137 @@ class LegalController extends Controller
      */
     protected function formatLegalHtml(string $raw): string
     {
-        if ($raw !== strip_tags($raw)) {
-            return $raw;
-        }
+        if ($raw === strip_tags($raw)) {
+            $lines = preg_split('/\r?\n/', $raw) ?: [];
+            $html = [];
+            $inList = false;
 
-        $lines = preg_split('/\r?\n/', $raw) ?: [];
-        $html = [];
-        $inList = false;
-
-        foreach ($lines as $line) {
-            $trimmed = trim($line);
-            if ($trimmed === '') {
-                if ($inList) {
-                    $html[] = '</ul>';
-                    $inList = false;
+            foreach ($lines as $line) {
+                $trimmed = trim($line);
+                if ($trimmed === '') {
+                    if ($inList) {
+                        $html[] = '</ul>';
+                        $inList = false;
+                    }
+                    continue;
                 }
-                continue;
+                if (str_starts_with($trimmed, '### ')) {
+                    if ($inList) {
+                        $html[] = '</ul>';
+                        $inList = false;
+                    }
+                    $html[] = '<h3>' . e(substr($trimmed, 4)) . '</h3>';
+                } elseif (str_starts_with($trimmed, '- ')) {
+                    if (! $inList) {
+                        $html[] = '<ul>';
+                        $inList = true;
+                    }
+                    $bullet = preg_replace('/\*\*(.+?)\*\*/', '<strong>$1</strong>', e(substr($trimmed, 2)));
+                    $html[] = '<li>' . $bullet . '</li>';
+                } else {
+                    if ($inList) {
+                        $html[] = '</ul>';
+                        $inList = false;
+                    }
+                    $para = preg_replace('/\*\*(.+?)\*\*/', '<strong>$1</strong>', e($trimmed));
+                    $html[] = '<p>' . $para . '</p>';
+                }
             }
-
-            if (str_starts_with($trimmed, '### ')) {
-                if ($inList) {
-                    $html[] = '</ul>';
-                    $inList = false;
-                }
-                $html[] = '<h3>' . e(substr($trimmed, 4)) . '</h3>';
-            } elseif (str_starts_with($trimmed, '- ')) {
-                if (! $inList) {
-                    $html[] = '<ul>';
-                    $inList = true;
-                }
-                $bullet = preg_replace('/\*\*(.+?)\*\*/', '<strong>$1</strong>', e(substr($trimmed, 2)));
-                $html[] = '<li>' . $bullet . '</li>';
-            } else {
-                if ($inList) {
-                    $html[] = '</ul>';
-                    $inList = false;
-                }
-                $para = preg_replace('/\*\*(.+?)\*\*/', '<strong>$1</strong>', e($trimmed));
-                $html[] = '<p>' . $para . '</p>';
+            if ($inList) {
+                $html[] = '</ul>';
             }
+            return implode("\n", $html);
         }
 
-        if ($inList) {
-            $html[] = '</ul>';
+        // Strict DOMDocument allowlist sanitization (immune to unquoted attrs, entity obfuscation, /onclick)
+        $allowedTags = ['p', 'br', 'a', 'strong', 'em', 'b', 'i', 'ul', 'ol', 'li', 'h2', 'h3', 'h4', 'span', 'table', 'thead', 'tbody', 'tr', 'th', 'td'];
+        $allowedAttrs = ['href', 'class', 'target', 'rel'];
+
+        libxml_use_internal_errors(true);
+        $dom = new \DOMDocument('1.0', 'UTF-8');
+        $dom->loadHTML('<?xml encoding="UTF-8"><div id="__san_root">' . $raw . '</div>', LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+        libxml_clear_errors();
+
+        $root = $dom->getElementById('__san_root');
+        if (! $root) {
+            return e(strip_tags($raw));
         }
 
-        return implode("\n", $html);
+        $sanitizeNode = function (\DOMNode $node) use (&$sanitizeNode, $allowedTags, $allowedAttrs) {
+            $children = [];
+            foreach ($node->childNodes as $child) {
+                $children[] = $child;
+            }
+            foreach ($children as $child) {
+                if ($child instanceof \DOMElement) {
+                    $tag = strtolower($child->tagName);
+                    if (! in_array($tag, $allowedTags, true)) {
+                        $child->parentNode?->removeChild($child);
+                        continue;
+                    }
+                    $attrNames = [];
+                    foreach ($child->attributes as $attr) {
+                        $attrNames[] = $attr->name;
+                    }
+                    foreach ($attrNames as $name) {
+                        $lower = strtolower($name);
+                        if (! in_array($lower, $allowedAttrs, true)) {
+                            $child->removeAttribute($name);
+                            continue;
+                        }
+                        if ($lower === 'href') {
+                            $val = html_entity_decode(trim($child->getAttribute($name)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                            $valNoCtrl = preg_replace('/[\x00-\x20\x7f]+/', '', $val) ?? '';
+                            if (! preg_match('~^(https?://|mailto:|/|#)~i', $valNoCtrl)) {
+                                $child->setAttribute($name, '#');
+                            }
+                        }
+                    }
+                    $sanitizeNode($child);
+                } elseif ($child instanceof \DOMComment) {
+                    $child->parentNode?->removeChild($child);
+                }
+            }
+        };
+
+        $sanitizeNode($root);
+        $out = '';
+        foreach ($root->childNodes as $child) {
+            $out .= $dom->saveHTML($child);
+        }
+
+        return $out;
     }
 
     public function defaultAboutUs(): string
     {
-        $supportEmail = e(AppSetting::get('support_email') ?: 'support@aasthavani.com');
-        $supportPhone = e(AppSetting::get('support_phone') ?: '+91 97240 85965');
+        $supportEmail  = e(AppSetting::get('support_email') ?: 'support@aasthavani.com');
+        $supportPhone  = e(AppSetting::get('support_phone') ?: '+91 97240 85965');
+        // F-07 FIX: pricing pulled dynamically from plans table — no hardcoded amounts.
+        $trialPrice    = $this->planTrialPrice();
+        $trialDays     = $this->planTrialDays();
+        $recurringPrice = $this->planRecurringPrice();
+        $interval      = $this->planInterval();
 
         return <<<HTML
-<p class="text-xs uppercase tracking-widest text-accent font-semibold mb-2">Dream It. Experience Devotion. Aasthavani by PARTH INFOTECH</p>
+<p class="text-xs uppercase tracking-widest text-accent font-semibold mb-2">Aasthavani by PARTH INFOTECH</p>
 <h2>1. Who We Are</h2>
-<p><strong>Aasthavani</strong> is a dedicated digital devotional audio, video, and live temple darshan streaming platform operated by <strong>PARTH INFOTECH</strong> (Proprietor: <strong>PARTHKUMAR AMARATBHAI JOSHI</strong>, GSTIN: <strong>24CTYPJ4058C1ZH</strong>), operating under the IT &amp; Digital Software Services industry from Gujarat, India.</p>
+<p><strong>Aasthavani</strong> is a dedicated digital devotional audio, video, and live temple darshan streaming platform operated by <strong>PARTH INFOTECH</strong> (Proprietor: <strong>PARTHKUMAR AMARATBHAI JOSHI</strong>, GSTIN: <strong>24CTYPJ4058C1ZH</strong>), Gujarat, India.</p>
 <p>We bring authentic Sanatan devotional bhajans, morning &amp; evening temple aartis, sacred mantras, chalisa, stotras, spiritual kathas, and live darshan streams into a single, distraction-free experience for families and devotees worldwide.</p>
 
 <h2>2. What Makes Aasthavani Special</h2>
-<p>No complex setup or scattered playlists — start listening or watching sacred content on mobile app or web in seconds:</p>
 <ul>
     <li><strong>Curated Bhajans, Aartis &amp; Kathas:</strong> Handpicked audio albums and video series featuring renowned devotional singers, saints, and temple traditions.</li>
-    <li><strong>Live Temple Aarti &amp; Darshan:</strong> Real-time temple broadcast schedules and high-definition live darshan feeds so you never miss daily darshan.</li>
-    <li><strong>Multi-Language Experience:</strong> Seamlessly switch between Gujarati, Hindi, Sanskrit, and English interfaces.</li>
-    <li><strong>Simple Single VIP Membership:</strong> Start with our accessible <strong>&#8377;5 for 1-Day VIP Trial</strong> (auto-renews at &#8377;599/month, cancel anytime) for full ad-free access across HD video &amp; studio-quality audio.</li>
+    <li><strong>Live Temple Aarti &amp; Darshan:</strong> Real-time temple broadcast schedules and HD live darshan feeds.</li>
+    <li><strong>Multi-Language Experience:</strong> Gujarati, Hindi, Sanskrit, and English interfaces.</li>
+    <li><strong>Simple VIP Membership:</strong> Start with our <strong>&#8377;{$trialPrice} {$trialDays}-Day VIP Trial</strong>, then &#8377;{$recurringPrice}/{$interval} (GST inclusive, cancel anytime) for full ad-free access across 4 devices.</li>
 </ul>
 
-<h2>3. Frequently Asked Questions (FAQs)</h2>
+<h2>3. Frequently Asked Questions</h2>
 <ul>
-    <li><strong>What is the purpose of Aasthavani?</strong> Aasthavani enables devotees and households to stream verified bhajans, aartis, mantras, kathas, and live temple darshan seamlessly across Web and Mobile.</li>
-    <li><strong>Who operates Aasthavani?</strong> The platform, software infrastructure, and billing are officially operated by <strong>PARTH INFOTECH</strong> (Registered Proprietorship in Deodar, District Vav Tharad, Gujarat — GSTIN: <strong>24CTYPJ4058C1ZH</strong>).</li>
-    <li><strong>How can I contact support?</strong> You can reach our support desk at <a href="mailto:{$supportEmail}">{$supportEmail}</a> or call <strong>{$supportPhone}</strong>.</li>
+    <li><strong>Who operates Aasthavani?</strong> <strong>PARTH INFOTECH</strong> (Registered Proprietorship in Deodar, District Vav Tharad, Gujarat — GSTIN: <strong>24CTYPJ4058C1ZH</strong>).</li>
+    <li><strong>What is the VIP plan price?</strong> &#8377;{$trialPrice} for {$trialDays}-day trial, then &#8377;{$recurringPrice}/{$interval} recurring, inclusive of 18% GST.</li>
+    <li><strong>How can I contact support?</strong> Email <a href="mailto:{$supportEmail}">{$supportEmail}</a> or call <strong>{$supportPhone}</strong>.</li>
 </ul>
 HTML;
     }
@@ -176,44 +336,47 @@ HTML;
         $supportPhone = e(AppSetting::get('support_phone') ?: '+91 97240 85965');
 
         return <<<HTML
-<p class="text-xs text-ink-muted mb-4"><strong>Effective Date:</strong> 18th November 2026 &nbsp;|&nbsp; <strong>Entity:</strong> PARTH INFOTECH (Aasthavani)</p>
+<p class="text-xs text-ink-muted mb-4"><strong>Effective Date:</strong> 18th November 2026 &nbsp;|&nbsp; <strong>Version:</strong> v1.1 (Updated 11th December 2026) &nbsp;|&nbsp; <strong>Entity:</strong> PARTH INFOTECH (Aasthavani)</p>
 
 <h3>1. Introduction</h3>
-<p>Welcome to <strong>Aasthavani</strong>, operated by <strong>PARTH INFOTECH</strong> (Proprietor: <strong>PARTHKUMAR AMARATBHAI JOSHI</strong>). We value your privacy and are committed to protecting your personal information. This Privacy Policy outlines how we collect, use, store, and safeguard your data when you use our mobile application and website.</p>
+<p>Welcome to <strong>Aasthavani</strong>, operated by <strong>PARTH INFOTECH</strong> (Proprietor: <strong>PARTHKUMAR AMARATBHAI JOSHI</strong>). We value your privacy and are committed to protecting your personal information in accordance with the Digital Personal Data Protection Act, 2023 (India). This Privacy Policy outlines how we collect, use, retain, disclose, and safeguard your data.</p>
 
 <h3>2. Information We Collect</h3>
 <ul>
     <li><strong>Personal Information:</strong> Name, 10-digit mobile number (used for OTP authentication &amp; WhatsApp order confirmations), email address (optional), and language preferences.</li>
-    <li><strong>Payment Information:</strong> Subscription and trial checkout transactions (&#8377;5 introductory VIP trial and &#8377;599/month renewals) processed securely via PCI-DSS compliant third-party payment gateways (Razorpay / PhonePe). Card numbers and UPI PINs are never stored on our servers.</li>
-    <li><strong>Device Information:</strong> IP address, browser/device type, operating system, and active device identifiers to optimize HD/Audio playback and session security.</li>
+    <li><strong>Payment Information:</strong> Subscription and trial checkout transactions (&#8377;3 1-Day VIP Trial and &#8377;699 every 3 months / 90 days renewals) processed securely via PCI-DSS compliant third-party payment gateways (Razorpay / PhonePe). Card numbers and UPI PINs are never stored on our servers.</li>
+    <li><strong>Device Information:</strong> IP address, browser/device type, operating system, and active device identifiers to enforce plan device limits and optimize playback security.</li>
     <li><strong>Usage Data:</strong> Recently played tracks, saved playlists, favorites, and playback progress synced to your account.</li>
 </ul>
 
 <h3>3. How We Use Your Information</h3>
 <ul>
     <li>Account authentication via SMS/OTP and single-click profile access.</li>
-    <li>Processing VIP subscription orders, recurring mandates, and instant WhatsApp order template confirmations.</li>
+    <li>Processing VIP subscription orders, recurring mandates, refunds, and instant WhatsApp order template confirmations.</li>
     <li>Personalized devotional recommendations, playlists, and daily live aarti reminders.</li>
     <li>Platform performance analytics, fraud prevention, and customer support resolution.</li>
 </ul>
 
-<h3>4. Sharing Your Information</h3>
+<h3>4. Sub-Processors &amp; Data Sharing</h3>
 <ul>
-    <li><strong>Trusted Service Providers:</strong> Cloud hosting, payment processors (Razorpay / PhonePe), SMS OTP providers, and WhatsApp Business API messaging gateways solely to deliver platform functionality.</li>
+    <li><strong>Payment Gateways:</strong> Razorpay Software Pvt Ltd and PhonePe Pvt Ltd (for checkout, AutoPay e-mandates, and refunds).</li>
+    <li><strong>Messaging &amp; OTP Delivery:</strong> Fast2SMS (SMS OTP alerts), Meta WhatsApp Cloud API &amp; BrandBaba (transactional order/renewal notifications when enabled).</li>
+    <li><strong>UI Fonts &amp; Infrastructure:</strong> Cloud hosting providers and locally bundled / system Google Fonts typography.</li>
     <li><strong>Legal Obligations:</strong> Disclosed only when strictly required by applicable Indian law or lawful government/regulatory request.</li>
 </ul>
 <p>We <strong>never sell</strong> devotee personal data to third-party advertisers.</p>
 
-<h3>5. Data Security</h3>
-<p>All communications are encrypted using industry-standard HTTPS/TLS transport encryption, password/OTP hashes, and signed streaming URLs to protect user accounts and media integrity.</p>
+<h3>5. Data Security &amp; Retention</h3>
+<p>All communications are encrypted using industry-standard HTTPS/TLS transport encryption, hashed OTP/trial claims, and HMAC-signed streaming URLs. Active account data is retained while your account remains active; accounting &amp; GST payment records are retained up to 8 years as required by Indian tax law; playback history is cleared immediately upon self-service account deletion.</p>
 
 <h3>6. Cookies and Tracking</h3>
 <p>Essential session and preference cookies are used to remember your selected language, theme mode, and active playback queue. You may manage cookie preferences anytime through your browser settings.</p>
 
-<h3>7. Your Rights &amp; Account Deletion</h3>
+<h3>7. Your Rights, Data Export &amp; Account Deletion</h3>
 <ul>
     <li>Access, review, or update your profile details directly inside your Profile settings.</li>
-    <li>Permanently delete your account, active subscriptions, and personal profile data at any time via the <strong>Delete Account</strong> option in your Profile or Mobile App, or by writing to support.</li>
+    <li>Export a machine-readable JSON copy of your personal data anytime via <a href="/profile/export-data">Download My Data</a> inside your Profile.</li>
+    <li>Permanently delete your account, active subscriptions, and personal profile data at any time via the <strong>Delete Account</strong> option in your Profile or Mobile App, or by contacting our Grievance Officer.</li>
     <li>Opt out of optional promotional notifications in app settings.</li>
 </ul>
 
@@ -239,7 +402,7 @@ HTML;
         $supportPhone = e(AppSetting::get('support_phone') ?: '+91 97240 85965');
 
         return <<<HTML
-<p class="text-xs text-ink-muted mb-4"><strong>User Agreement &amp; Terms of Service (નિયમો અને શરતો)</strong> &nbsp;|&nbsp; <strong>Operator:</strong> PARTH INFOTECH</p>
+<p class="text-xs text-ink-muted mb-4"><strong>User Agreement &amp; Terms of Service (નિયમો અને શરતો)</strong> &nbsp;|&nbsp; <strong>Version:</strong> v1.1 (Updated 11th December 2026) &nbsp;|&nbsp; <strong>Operator:</strong> PARTH INFOTECH</p>
 <p>Welcome to <strong>Aasthavani</strong>! By accessing or using our mobile application and website operated by <strong>PARTH INFOTECH</strong> (Proprietor: <strong>PARTHKUMAR AMARATBHAI JOSHI</strong>), you agree to be legally bound by the terms set out in this User Agreement. If you disagree with any part of these terms, you must not use our services.</p>
 
 <h3>1. Acceptance of Terms</h3>
@@ -263,8 +426,8 @@ HTML;
 
 <h3>4. Subscription and Billing</h3>
 <ul>
-    <li>Aasthavani offers select free devotional tracks alongside our paid <strong>Aasthavani VIP Membership</strong>.</li>
-    <li>Eligible first-time devotees may activate a <strong>&#8377;5 1-Day VIP Introductory Trial</strong>, which transitions to <strong>&#8377;599/month recurring billing</strong> unless cancelled prior to renewal.</li>
+    <li>Aasthavani offers select free devotional tracks alongside our single paid <strong>Aasthavani VIP Membership</strong>.</li>
+    <li>Eligible first-time devotees may activate a <strong>&#8377;3 1-Day VIP Introductory Trial</strong>, which transitions to <strong>&#8377;699 every 3 months (90 days, quarterly recurring billing inclusive of applicable GST)</strong> unless cancelled prior to renewal.</li>
     <li>By initiating checkout or AutoPay mandate authorization, you agree to the displayed plan charges and GST-compliant billing terms.</li>
     <li>You may cancel future recurring renewals anytime from your Profile or Pricing page.</li>
 </ul>
@@ -289,32 +452,122 @@ HTML;
 
     public function defaultRefundPolicy(): string
     {
+        $supportEmail   = e(AppSetting::get('support_email') ?: 'support@aasthavani.com');
+        $supportPhone   = e(AppSetting::get('support_phone') ?: '+91 97240 85965');
+        $trialPrice     = $this->planTrialPrice();
+        $recurringPrice = $this->planRecurringPrice();
+        $interval       = $this->planInterval();
+
+        return <<<HTML
+<p class="text-xs text-ink-muted mb-4"><strong>Refund Policy</strong> &nbsp;|&nbsp; <strong>Version:</strong> v1.2 &nbsp;|&nbsp; <strong>Entity:</strong> PARTH INFOTECH</p>
+<p><strong>Aasthavani</strong> (operated by <strong>PARTH INFOTECH</strong>, GSTIN: <strong>24CTYPJ4058C1ZH</strong>) is a digital devotional streaming subscription platform. Users can start with our low-cost <strong>&#8377;{$trialPrice} 1-Day VIP Trial</strong> to evaluate all premium features before the recurring <strong>&#8377;{$recurringPrice}/{$interval}</strong> billing begins.</p>
+
+<h3>1. Refunds</h3>
+<ul>
+    <li>Because digital VIP access is provisioned immediately upon payment confirmation, completed subscription charges are generally <strong>non-refundable</strong>.</li>
+    <li><strong>Duplicate Debit / Technical Error:</strong> Contact support within <strong>3 working days</strong> with your Order Reference ID. Verified duplicate charges are refunded within <strong>5–7 working days</strong>.</li>
+</ul>
+
+<h3>2. Cancellations</h3>
+<ul>
+    <li>Cancel anytime from <strong>Account Profile</strong> or the <strong>VIP Pricing</strong> page.</li>
+    <li>Cancellation stops all future &#8377;{$recurringPrice}/{$interval} debits immediately.</li>
+    <li>VIP access remains active until the end of the current paid period — no partial refunds for remaining days.</li>
+</ul>
+
+<h3>3. Support</h3>
+<p>Email: <a href="mailto:{$supportEmail}">{$supportEmail}</a> &nbsp;|&nbsp; Phone: <strong>{$supportPhone}</strong> (Mon–Sat, 10:00 AM – 7:00 PM IST)<br>
+Address: First Floor, Shop No 3G &amp; 3F, M H Desai Complex, Deodar Road, Deodar, District: Vav Tharad, Gujarat - 385330, India.</p>
+HTML;
+    }
+
+    public function defaultCancellationPolicy(): string
+    {
+        $supportEmail   = e(AppSetting::get('support_email') ?: 'support@aasthavani.com');
+        $supportPhone   = e(AppSetting::get('support_phone') ?: '+91 97240 85965');
+        $recurringPrice = $this->planRecurringPrice();
+        $interval       = $this->planInterval();
+        $trialDays      = $this->planTrialDays();
+        $trialPrice     = $this->planTrialPrice();
+
+        return <<<HTML
+<p class="text-xs text-ink-muted mb-4"><strong>Cancellation Policy</strong> &nbsp;|&nbsp; <strong>Version:</strong> v1.2 &nbsp;|&nbsp; <strong>Entity:</strong> PARTH INFOTECH</p>
+<h3>1. How to Cancel</h3>
+<ul>
+    <li><strong>Self-Service:</strong> Log in to <a href="/plans-pricing">VIP Pricing</a> or <a href="/profile">Account Profile</a> and click <strong>Cancel Membership</strong>. AutoPay mandate is cancelled immediately.</li>
+    <li><strong>Support Assisted:</strong> Email <a href="mailto:{$supportEmail}">{$supportEmail}</a> or call <strong>{$supportPhone}</strong> at least 24 hours before your renewal date.</li>
+</ul>
+<h3>2. Effect of Cancellation</h3>
+<ul>
+    <li>No further charges of <strong>&#8377;{$recurringPrice}/{$interval}</strong> will be debited after cancellation.</li>
+    <li>You retain VIP access until the end of your current paid period (either end of your &#8377;{$trialPrice} {$trialDays}-day trial or current billing cycle).</li>
+    <li>You may re-subscribe at the standard &#8377;{$recurringPrice}/{$interval} rate at any time.</li>
+</ul>
+HTML;
+    }
+
+    public function defaultDeliveryPolicy(): string
+    {
+        $supportEmail   = e(AppSetting::get('support_email') ?: 'support@aasthavani.com');
+        $trialPrice     = $this->planTrialPrice();
+        $recurringPrice = $this->planRecurringPrice();
+        $interval       = $this->planInterval();
+
+        return <<<HTML
+<p class="text-xs text-ink-muted mb-4"><strong>Digital Service Delivery Policy</strong> &nbsp;|&nbsp; <strong>Version:</strong> v1.2 &nbsp;|&nbsp; <strong>Entity:</strong> PARTH INFOTECH</p>
+<h3>1. Instant Digital Provisioning</h3>
+<p><strong>Aasthavani</strong> delivers 100% digital streaming (devotional audio, 4K katha videos, and live temple darshan). No physical shipping.</p>
+<ul>
+    <li>Upon verified payment of your <strong>&#8377;{$trialPrice} 1-Day Trial</strong> or <strong>&#8377;{$recurringPrice}/{$interval}</strong>, VIP access is activated instantly (typically under 3 seconds).</li>
+    <li>A digital Order Receipt is immediately accessible on the Thank-You screen, inside Account Profile, and via WhatsApp when enabled.</li>
+</ul>
+<h3>2. Activation Delays</h3>
+<p>If bank confirmation takes longer, our Razorpay/PhonePe webhooks automatically reconcile and activate your account upon settlement. Write to <a href="mailto:{$supportEmail}">{$supportEmail}</a> with your Order Reference ID for assistance.</p>
+HTML;
+    }
+
+    public function defaultSubscriptionTerms(): string
+    {
+        $trialPrice     = $this->planTrialPrice();
+        $trialDays      = $this->planTrialDays();
+        $recurringPrice = $this->planRecurringPrice();
+        $interval       = $this->planInterval();
+        $durationDays   = $this->planDurationDays();
+
+        return <<<HTML
+<p class="text-xs text-ink-muted mb-4"><strong>Subscription &amp; AutoPay Mandate Terms</strong> &nbsp;|&nbsp; <strong>Version:</strong> v1.2 &nbsp;|&nbsp; <strong>Entity:</strong> PARTH INFOTECH</p>
+<h3>1. Plan Structure</h3>
+<ul>
+    <li><strong>Single All-Access Plan:</strong> Aasthavani VIP Membership.</li>
+    <li><strong>Introductory Trial:</strong> <strong>&#8377;{$trialPrice} for {$trialDays} day</strong>, eligible once per user account and unique mobile number.</li>
+    <li><strong>Recurring Billing:</strong> Automatically transitions to <strong>&#8377;{$recurringPrice} every {$durationDays} days ({$interval})</strong> unless cancelled before the trial ends.</li>
+    <li><strong>Tax Disclosure:</strong> Displayed prices are inclusive of applicable 18% GST under GSTIN <strong>24CTYPJ4058C1ZH</strong>.</li>
+    <li><strong>Device Allowance:</strong> Up to <strong>4 registered devices</strong> under one household account.</li>
+</ul>
+<h3>2. RBI E-Mandate Compliance</h3>
+<p>When authorizing UPI AutoPay or Card Recurring Mandate through Razorpay/PhonePe, pre-debit notifications are sent per RBI guidelines. You retain 1-tap self-cancellation inside <a href="/profile">Account Profile</a> and <a href="/plans-pricing">Plans &amp; Pricing</a>.</p>
+HTML;
+    }
+
+    public function defaultGrievanceRedressal(): string
+    {
         $supportEmail = e(AppSetting::get('support_email') ?: 'support@aasthavani.com');
         $supportPhone = e(AppSetting::get('support_phone') ?: '+91 97240 85965');
 
         return <<<HTML
-<p class="text-xs text-ink-muted mb-4"><strong>રિફંડ નીતિ (Refund &amp; Cancellation Policy)</strong> &nbsp;|&nbsp; <strong>Entity:</strong> PARTH INFOTECH</p>
-<p><strong>Aasthavani</strong> (operated by <strong>PARTH INFOTECH</strong>, GSTIN: <strong>24CTYPJ4058C1ZH</strong>) is a digital devotional streaming subscription platform. Users can start with our low-cost <strong>&#8377;5 1-Day VIP Trial</strong> to evaluate all premium features before recurring <strong>&#8377;599/month</strong> billing begins.</p>
-<p>Please review the plan details carefully prior to authorizing checkout. By completing any payment or AutoPay mandate on Aasthavani, you agree to our User Agreement and this Refund Policy.</p>
-
-<h3>1. Refunds</h3>
+<p class="text-xs text-ink-muted mb-4"><strong>Grievance Redressal Officer &amp; Customer Escalation</strong> &nbsp;|&nbsp; <strong>Version:</strong> v1.1</p>
+<p>In compliance with the Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021, Digital Personal Data Protection Act, and RBI Payment Intermediary guidelines, PARTH INFOTECH has designated the following Grievance Officer for Aasthavani:</p>
 <ul>
-    <li>Because digital VIP access, ad-free HD video streaming, and premium audio libraries are provisioned immediately upon payment confirmation, completed subscription charges (including partially unused billing periods) are generally <strong>non-refundable</strong>.</li>
-    <li>Refunds will not be issued for subjective dissatisfaction after using VIP features, except as required under applicable Indian consumer law.</li>
-    <li><strong>Duplicate Debit / Technical Error:</strong> In the rare event of a duplicate transaction or failed activation where your account was debited twice, contact our support team within <strong>3 working days</strong> with your Order Reference ID / UPI or Razorpay/PhonePe payment proof. Verified duplicate charges are refunded to the original payment source within <strong>5 to 7 working days</strong>.</li>
+    <li><strong>Grievance Officer:</strong> Parthkumar Amaratbhai Joshi (Proprietor, PARTH INFOTECH)</li>
+    <li><strong>Email:</strong> <a href="mailto:{$supportEmail}">{$supportEmail}</a></li>
+    <li><strong>Phone / Helpline:</strong> <strong>{$supportPhone}</strong> (Monday – Saturday, 10:00 AM – 7:00 PM IST)</li>
+    <li><strong>Registered Office:</strong> First Floor, Shop No 3G &amp; 3F, M H Desai Complex, Deodar Road, Deodar, District: Vav Tharad, Gujarat - 385330, India</li>
 </ul>
-
-<h3>2. Cancellations (Recurring AutoPay / Monthly Plan)</h3>
+<h3>Service Level Commitments</h3>
 <ul>
-    <li>You may cancel your VIP subscription or recurring AutoPay renewal at any time from your <strong>Account Profile</strong> or <strong>VIP Pricing</strong> page.</li>
-    <li>Cancellation stops all future monthly debits (&#8377;599/month) immediately.</li>
-    <li>Upon cancellation, your VIP streaming access remains active until the end of your current paid period; no partial refunds are issued for remaining days.</li>
+    <li><strong>Acknowledgement:</strong> Within 24 hours with a tracked ticket reference (<code>SUP-...</code>) via our <a href="/contact-us">Contact Us</a> desk or email.</li>
+    <li><strong>Resolution SLA:</strong> Within 15 business days from receipt (duplicate payment &amp; refund cases prioritized within 5–7 working days).</li>
 </ul>
-
-<h3>3. Support &amp; Payment Assistance</h3>
-<p>For refund inquiries, duplicate debit verification, or billing support, contact <strong>PARTH INFOTECH</strong>:<br>
-Email: <a href="mailto:{$supportEmail}">{$supportEmail}</a> &nbsp;|&nbsp; Phone: <strong>{$supportPhone}</strong><br>
-Address: First Floor, Shop No 3G &amp; 3F, M H Desai Complex, Deodar Road, Deodar, District: Vav Tharad, Gujarat - 385330, India.</p>
 HTML;
     }
 }

@@ -20,28 +20,24 @@ class OtpService
      */
     public function normalizeCountryCode(?string $countryCode): string
     {
-        $digits = preg_replace('/[^0-9]/', '', (string) $countryCode);
+        $digits = ltrim(preg_replace('/[^0-9]/', '', (string) $countryCode), '0');
 
         return $digits !== '' ? '+' . $digits : '+91';
     }
 
     /**
-     * Normalize mobile number by stripping formatting and redundant country/trunk prefixes.
+     * Normalize mobile number by stripping formatting and redundant leading zeros / country prefixes.
      */
     public function normalizePhone(string $phone, string $countryCode = '+91'): string
     {
-        $digits = preg_replace('/[^0-9]/', '', $phone);
+        $digits = ltrim(preg_replace('/[^0-9]/', '', $phone), '0');
         $countryDigits = ltrim($countryCode, '+');
 
         if ($countryDigits !== '' && strlen($digits) > 10 && str_starts_with($digits, $countryDigits)) {
             $stripped = substr($digits, strlen($countryDigits));
             if (strlen($stripped) >= 7) {
-                $digits = $stripped;
+                $digits = ltrim($stripped, '0');
             }
-        }
-
-        if (strlen($digits) === 11 && str_starts_with($digits, '0')) {
-            $digits = substr($digits, 1);
         }
 
         if (strlen($digits) < 7 || strlen($digits) > 15) {
@@ -60,9 +56,8 @@ class OtpService
         $cleanPhone = $this->normalizePhone($phone, $countryCode);
         $ip = request()->ip();
 
-        // 1. Check rate limit: max 5 requests in the last 10 minutes for this phone
+        // 1. Check rate limit per normalized phone across country code variants (max 5 requests per 10 mins)
         $recentCount = OtpVerification::where('phone', $cleanPhone)
-            ->where('phone_country_code', $countryCode)
             ->where('created_at', '>=', now()->subMinutes(10))
             ->count();
 
@@ -78,7 +73,8 @@ class OtpService
             ->latest('id')
             ->first();
 
-        if ($latest && !$latest->isExpired() && $latest->attempts < $this->maxAttempts) {
+        // Cooldown applies to active unexpired requests unless all verification attempts are genuinely exhausted
+        if ($latest && ! $latest->isExpired() && $latest->attempts < $this->maxAttempts) {
             $elapsed = $latest->created_at->diffInSeconds(now());
             if ($elapsed < $this->resendCooldownSeconds) {
                 $waitSeconds = (int) ceil($this->resendCooldownSeconds - $elapsed);
@@ -96,12 +92,8 @@ class OtpService
         // 2. Generate random cryptographically secure 6-digit OTP
         $plainOtp = (string) random_int(100000, 999999);
 
-        // In local SMS provider mode, use configured test OTP if provided
-        $smsProvider = (string) config('services.sms.provider', 'local');
-        $testOtp = (string) config('services.sms.test_otp', '');
-        if ($smsProvider === 'local' && $testOtp !== '') {
-            $plainOtp = $testOtp;
-        }
+        // F-08 FIX: Static/master test OTP override permanently removed.
+        // All environments must receive a real random OTP.
 
         // 3. Hash OTP before saving to database (never store plaintext)
         $otpHash = Hash::make($plainOtp);
@@ -124,8 +116,7 @@ class OtpService
             'message' => 'OTP sent successfully',
             'expires_in_seconds' => $this->otpExpiryMinutes * 60,
             'resend_in_seconds' => $this->resendCooldownSeconds,
-            // In local environment, provide debug info for testing without real SMS
-            'debug_otp' => app()->environment('local') ? $plainOtp : null,
+            // F-08 FIX: debug_otp field permanently removed — OTP never returned in API response.
         ];
     }
 
@@ -138,49 +129,62 @@ class OtpService
         $cleanPhone = $this->normalizePhone($phone, $countryCode);
         $submittedOtp = trim($submittedOtp);
 
-        $record = OtpVerification::where('phone', $cleanPhone)
+        $outcome = \Illuminate\Support\Facades\DB::transaction(function () use ($cleanPhone, $countryCode, $submittedOtp) {
+            $row = OtpVerification::where('phone', $cleanPhone)
+                ->where('phone_country_code', $countryCode)
+                ->where('is_verified', false)
+                ->latest('id')
+                ->lockForUpdate()
+                ->first();
+
+            if (! $row) {
+                return ['status' => 'error', 'message' => 'No active OTP request found for this mobile number.'];
+            }
+
+            if ($row->isExpired()) {
+                return ['status' => 'error', 'message' => 'OTP has expired. Please request a new one.'];
+            }
+
+            if ($row->attempts >= $this->maxAttempts) {
+                return ['status' => 'error', 'message' => 'Maximum verification attempts exceeded. Please request a new OTP.'];
+            }
+
+            $matchesHash = Hash::check($submittedOtp, $row->otp_hash);
+            // F-08 FIX: master OTP bypass permanently removed — only real hash check allowed.
+
+            if (! $matchesHash) {
+                $row->increment('attempts');
+                $remaining = max(0, $this->maxAttempts - $row->attempts);
+                $msg = $remaining === 0
+                    ? 'Maximum verification attempts exceeded. Please request a new OTP.'
+                    : "Invalid OTP. {$remaining} attempts remaining.";
+                return ['status' => 'error', 'message' => $msg];
+            }
+
+            // Atomically consume single-use OTP inside row lock so parallel requests cannot replay it
+            $row->update(['is_verified' => true]);
+            return ['status' => 'ok', 'record' => $row];
+        });
+
+        if ($outcome['status'] !== 'ok') {
+            throw new Exception($outcome['message']);
+        }
+
+        // Block staff/admin portal accounts from bypassing password login via phone OTP
+        $existingUser = User::where('phone', $cleanPhone)
             ->where('phone_country_code', $countryCode)
-            ->where('is_verified', false)
-            ->latest('id')
             ->first();
 
-        if (!$record) {
-            throw new Exception("No active OTP request found for this mobile number.");
+        if ($existingUser && $existingUser->isStaff()) {
+            throw new Exception('Administrative accounts must sign in using credentials on the Admin Portal.');
         }
 
-        if ($record->isExpired()) {
-            throw new Exception("OTP has expired. Please request a new one.");
-        }
-
-        if ($record->attempts >= $this->maxAttempts) {
-            throw new Exception("Maximum verification attempts exceeded. Please request a new OTP.");
-        }
-
-        // Increment attempt before checking to prevent race-condition brute force
-        $record->increment('attempts');
-
-        $matchesHash = Hash::check($submittedOtp, $record->otp_hash);
-        $masterEnabled = (bool) config('services.sms.master_otp_enabled', false);
-        $masterOtp = (string) config('services.sms.test_otp', '');
-        $matchesMaster = $masterEnabled && $masterOtp !== '' && hash_equals($masterOtp, $submittedOtp);
-
-        if (!$matchesHash && !$matchesMaster) {
-            $remaining = max(0, $this->maxAttempts - $record->attempts);
-            if ($remaining === 0) {
-                throw new Exception("Maximum verification attempts exceeded. Please request a new OTP.");
-            }
-            throw new Exception("Invalid OTP. {$remaining} attempts remaining.");
-        }
-
-        // Mark verified
-        $record->update(['is_verified' => true]);
-
-        // Find or create User
-        $user = User::firstOrCreate(
+        // Find or create User atomically (protects concurrent first-time signups)
+        $user = $existingUser ?? User::firstOrCreate(
             ['phone' => $cleanPhone, 'phone_country_code' => $countryCode],
             [
                 'name' => 'Devotee ' . substr($cleanPhone, -4),
-                'language_preference' => 'hi',
+                'language_preference' => 'en',
                 'country' => 'IN',
                 'role' => 'user',
                 'is_active' => true,
@@ -191,8 +195,8 @@ class OtpService
             throw new Exception("This account has been deactivated. Please contact support.");
         }
 
-        // Generate Sanctum Access Token
         $token = $user->createToken('mobile_app_auth')->plainTextToken;
+        $trialEligible = app(\App\Services\Subscription\EntitlementService::class)->isEligibleForIntroTrial($user);
 
         return [
             'success' => true,
@@ -209,31 +213,61 @@ class OtpService
                 'language_preference' => $user->language_preference,
                 'role' => $user->role,
                 'has_active_subscription' => $user->hasActiveSubscription(),
+                'trial_eligible' => $trialEligible,
             ],
             'is_new_user' => $user->wasRecentlyCreated,
         ];
     }
 
     /**
-     * Dispatch SMS through configured SMS provider
+     * Dispatch SMS through configured SMS provider / DLT route
      */
     protected function dispatchSms(string $phone, string $countryCode, string $otp): void
     {
-        $provider = (string) config('services.sms.provider', 'local');
+        $mode = strtolower(trim((string) (\App\Models\AppSetting::get('sms_gateway_mode') ?: (config('services.sms.provider', 'local') === 'local' ? 'sandbox' : 'live'))));
+        $provider = strtolower(trim((string) (\App\Models\AppSetting::get('sms_gateway_provider') ?: config('services.sms.provider', 'local'))));
+        $maskedPhone = str_repeat('*', max(0, strlen($phone) - 4)) . substr($phone, -4);
 
-        Log::info("Dispatching OTP [{$otp}] via [{$provider}] to [{$countryCode}{$phone}]");
+        Log::info("Dispatching OTP via [{$provider}/{$mode}] to [{$countryCode}{$maskedPhone}]");
 
-        switch ($provider) {
-            case 'fast2sms':
-                // Fast2SMS API integration
-                break;
-            case 'twilio':
-                // Twilio SMS API integration
-                break;
-            case 'local':
-            default:
-                // Logged for testing / development
-                break;
+        if ($mode === 'live' && $provider === 'fast2sms') {
+            $apiKey = trim((string) (\App\Models\AppSetting::get('fast2sms_api_key') ?: config('services.sms.fast2sms_key', '')));
+            $dltTemplateId = trim((string) (\App\Models\AppSetting::get('fast2sms_dlt_template_id') ?: config('services.sms.fast2sms_template_id', '')));
+            $senderId = trim((string) (\App\Models\AppSetting::get('fast2sms_sender_id') ?: config('services.sms.fast2sms_sender_id', 'BRDBBA')));
+
+            // F-10 FIX: Reject dispatch in live mode if DLT template is not configured.
+            // TRAI mandates all commercial SMS in India use a registered DLT template.
+            if ($apiKey === '') {
+                Log::error('Fast2SMS OTP: API key not configured for live mode.');
+                throw new Exception('SMS gateway is not configured. Please contact support.');
+            }
+            if ($dltTemplateId === '') {
+                Log::error('Fast2SMS OTP: DLT template ID not configured — cannot send TRAI-compliant OTP.');
+                throw new Exception('SMS OTP service is temporarily unavailable. Please try again later or contact support.');
+            }
+
+            if ($apiKey !== '') {
+                try {
+                    $payload = [
+                        'route' => 'dlt',
+                        'sender_id' => $senderId ?: 'BRDBBA',
+                        'message' => $dltTemplateId,
+                        'variables_values' => $otp,
+                        'flash' => 0,
+                        'numbers' => $phone,
+                    ];
+
+                    $resp = \Illuminate\Support\Facades\Http::withHeaders(['authorization' => $apiKey])
+                        ->timeout(8)
+                        ->post('https://www.fast2sms.com/dev/bulkV2', $payload);
+
+                    if (! $resp->successful()) {
+                        Log::warning('Fast2SMS OTP non-200 response', ['status' => $resp->status()]);
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('Fast2SMS OTP dispatch failed: ' . $e->getMessage());
+                }
+            }
         }
     }
 }

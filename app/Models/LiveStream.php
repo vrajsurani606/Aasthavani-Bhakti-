@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class LiveStream extends Model
 {
@@ -36,11 +38,43 @@ class LiveStream extends Model
         ];
     }
 
-    /**
-     * Live status must always reflect actual backend stream availability.
-     */
-    public function isCurrentlyLive(): bool
+    public function schedules(): HasMany
     {
-        return $this->is_active && $this->is_live && filled($this->stream_url);
+        return $this->hasMany(LiveAartiSchedule::class)
+            ->orderBy('display_order')
+            ->orderBy('start_time')
+            ->orderBy('id');
+    }
+
+    public function activeSubAarti(?Carbon $now = null): ?LiveAartiSchedule
+    {
+        $items = $this->relationLoaded('schedules')
+            ? $this->schedules
+            : $this->schedules()->get();
+
+        foreach ($items as $item) {
+            $item->setRelation('liveStream', $this);
+            if ($item->isCurrentlyLive($now)) {
+                return $item;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Live status reflects manual live flag (with stream URL) OR any active sub-aarti in its date/time window.
+     */
+    public function isCurrentlyLive(?Carbon $now = null): bool
+    {
+        if (!$this->is_active) {
+            return false;
+        }
+
+        if ($this->is_live && filled($this->stream_url)) {
+            return true;
+        }
+
+        return $this->activeSubAarti($now) !== null;
     }
 }

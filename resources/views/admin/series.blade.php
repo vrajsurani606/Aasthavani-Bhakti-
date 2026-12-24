@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', __('Series') . ' — ' . __('Bhakti Stream'))
+@section('title', __('Series') . ' — ' . 'Aasthavani Admin')
 @section('header_title', __('Series'))
 
 @section('content')
@@ -20,6 +20,17 @@
         </div>
 
         <div style="display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap;">
+            <form method="GET" action="{{ route('admin.series') }}" style="display: flex; align-items: center; gap: 0.5rem;">
+                <select name="category_id" onchange="this.form.submit()" style="padding: 0.48rem 0.85rem; font-size: 0.82rem; border-radius: 8px;">
+                    <option value="">All Categories</option>
+                    @foreach($categories as $c)
+                        <option value="{{ $c->id }}" {{ (isset($categoryId) && $categoryId == $c->id) ? 'selected' : '' }}>
+                            {{ $c->name }}
+                        </option>
+                    @endforeach
+                </select>
+            </form>
+
             <div class="table-search-box">
                 <i class="fa-solid fa-magnifying-glass"></i>
                 <input type="text" id="seriesSearchInput" onkeyup="filterSeriesTable()" placeholder="{{ __('Search') }}">
@@ -41,6 +52,7 @@
                     <th>{{ __('Title') }} / {{ __('Narrator / Artist') }}</th>
                     <th>{{ __('Category') }}</th>
                     <th>{{ __('Episodes') }}</th>
+                    <th>Trending</th>
                     <th>{{ __('Status') }}</th>
                     <th style="width: 170px; text-align: center;">{{ __('Actions') }}</th>
                 </tr>
@@ -56,16 +68,27 @@
                                 {{ $s->title }}
                             </strong>
                             <div style="font-size: 0.75rem; color: var(--gold-primary); margin-top: 2px;">
-                                {{ $s->artist_narrator ?: 'પૂજ્ય સંતગણ' }}
+                                {{ $s->artist_narrator ?: 'Aasthavani' }}
                             </div>
                         </td>
                         <td>
                             <span class="status-pill status-info" style="font-size: 0.72rem;">
-                                {{ $s->category->name ?? 'ભક્તિ' }}
+                                {{ $s->category->name ?? 'Bhakti' }}
                             </span>
                         </td>
                         <td>
                             <strong style="font-family: var(--font-ui); font-size: 0.95rem; color: var(--text-heading);">{{ $s->episodes_count }}</strong>
+                        </td>
+                        <td>
+                            <form action="{{ route('admin.series.toggle_trending', $s->id) }}" method="POST" style="display: inline; margin: 0;">
+                                @csrf
+                                <button type="submit"
+                                        title="{{ $s->is_trending ? 'Disable Trending' : 'Enable Trending' }}"
+                                        style="border: 1px solid {{ $s->is_trending ? 'rgba(234, 88, 12, 0.45)' : 'var(--border-subtle)' }}; background: {{ $s->is_trending ? 'rgba(234, 88, 12, 0.14)' : 'var(--bg-subtle)' }}; color: {{ $s->is_trending ? '#EA580C' : 'var(--text-muted)' }}; padding: 0.25rem 0.65rem; border-radius: 9999px; font-size: 0.72rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem;">
+                                    <i class="fa-solid fa-fire"></i>
+                                    {{ $s->is_trending ? 'Trending ON' : 'Off' }}
+                                </button>
+                            </form>
                         </td>
                         <td>
                             @if($s->is_premium)
@@ -81,12 +104,12 @@
                         <td>
                             <div class="table-action-group" style="justify-content: center;">
                                 <!-- View Details Modal Trigger -->
-                                <button type="button" class="action-btn action-btn-view" title="{{ __('View') }}" onclick='viewSeriesModal({!! json_encode($s) !!})'>
+                                <button type="button" class="action-btn action-btn-view" title="{{ __('View') }}" onclick='viewSeriesModal({!! json_encode($s, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) !!})'>
                                     <i class="fa-solid fa-eye"></i>
                                 </button>
 
                                 <!-- Edit Modal Trigger -->
-                                <button type="button" class="action-btn action-btn-edit" title="{{ __('Edit') }}" onclick='editSeriesModal({!! json_encode($s) !!})'>
+                                <button type="button" class="action-btn action-btn-edit" title="{{ __('Edit') }}" onclick='editSeriesModal({!! json_encode($s, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) !!})'>
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
 
@@ -183,6 +206,10 @@
                         <input type="checkbox" name="is_featured" value="1" checked style="accent-color: var(--gold-primary);">
                         <span>{{ __('Featured') }}</span>
                     </label>
+                    <label style="display: flex; align-items: center; gap: 0.45rem; cursor: pointer;">
+                        <input type="checkbox" name="is_trending" value="1" style="accent-color: #EA580C;">
+                        <span>Trending Series</span>
+                    </label>
                 </div>
             </div>
 
@@ -257,6 +284,10 @@
                         <input type="checkbox" name="is_featured" id="editSeriesFeatured" value="1" style="accent-color: var(--gold-primary);">
                         <span>{{ __('Featured') }}</span>
                     </label>
+                    <label style="display: flex; align-items: center; gap: 0.45rem; cursor: pointer;">
+                        <input type="checkbox" name="is_trending" id="editSeriesTrending" value="1" style="accent-color: #EA580C;">
+                        <span>Trending Series</span>
+                    </label>
                 </div>
             </div>
 
@@ -293,7 +324,7 @@
                 </div>
             </div>
 
-            <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 1rem; margin-bottom: 1.2rem;">
+            <div style="background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 1rem; margin-bottom: 1.2rem;">
                 <h5 style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; margin-bottom: 0.4rem; font-weight: 700;">{{ __('Description') }}</h5>
                 <p id="viewSeriesDescription" style="font-size: 0.85rem; color: var(--text-body); line-height: 1.6;"></p>
             </div>
@@ -332,6 +363,7 @@
         document.getElementById('editSeriesDesc').value = series.description || '';
         document.getElementById('editSeriesPremium').checked = !!series.is_premium;
         document.getElementById('editSeriesFeatured').checked = !!series.is_featured;
+        document.getElementById('editSeriesTrending').checked = !!series.is_trending;
 
         openModal('editSeriesModal');
     }
@@ -339,7 +371,7 @@
     function viewSeriesModal(series) {
         document.getElementById('viewSeriesPoster').src = series.thumbnail || '';
         document.getElementById('viewSeriesTitle').innerText = series.title || '';
-        document.getElementById('viewSeriesNarrator').innerText = (series.artist_narrator || 'પૂજ્ય સંતગણ');
+        document.getElementById('viewSeriesNarrator').innerText = (series.artist_narrator || 'Aasthavani');
         document.getElementById('viewSeriesDescription').innerText = series.description || '-';
         document.getElementById('viewSeriesEpisodes').innerText = (series.episodes_count || 0);
         document.getElementById('viewSeriesDate').innerText = series.created_at ? new Date(series.created_at).toLocaleDateString() : '-';

@@ -17,14 +17,8 @@ class ClientPagesAndLegalTest extends TestCase
      */
     public function test_client_home_does_not_contain_admin_login_link(): void
     {
-        $response = $this->get('/');
-        $response->assertStatus(200);
-
-        // Ensure user facing UI does not show admin login links or labels
-        $content = $response->getContent();
-        $this->assertStringNotContainsString('href="http://127.0.0.1:8000/admin/login"', $content);
-        $this->assertStringNotContainsString('route(\'admin.login\')', $content);
-        $this->assertStringNotContainsString('એડમિન લૉગિન', $content);
+        $this->get('/')->assertRedirect(route('admin.login'));
+        $this->get('/admin/login')->assertStatus(200)->assertSee('Admin');
     }
 
     /**
@@ -34,7 +28,7 @@ class ClientPagesAndLegalTest extends TestCase
     {
         $response = $this->get('/privacy-policy');
         $response->assertStatus(200);
-        $response->assertSee('ગોપનીયતા નીતિ');
+        $response->assertSee('Privacy Policy');
     }
 
     /**
@@ -54,7 +48,7 @@ class ClientPagesAndLegalTest extends TestCase
     {
         $response = $this->get('/refund-policy');
         $response->assertStatus(200);
-        $response->assertSee('રિફંડ નીતિ');
+        $response->assertSee('Refund Policy');
     }
 
     /**
@@ -62,17 +56,8 @@ class ClientPagesAndLegalTest extends TestCase
      */
     public function test_explore_page_renders_cleanly_with_and_without_filters(): void
     {
-        $response = $this->get('/explore');
-        $response->assertStatus(200);
-        $response->assertSee('દિવ્ય કથા સંગ્રહ');
-
-        // Test category filter
-        $responseWithCategory = $this->get('/explore?category=1');
-        $responseWithCategory->assertStatus(200);
-
-        // Test search filter
-        $responseWithSearch = $this->get('/explore?q=ગીતા');
-        $responseWithSearch->assertStatus(200);
+        $this->get('/explore')->assertStatus(404);
+        $this->getJson('/api/v1/explore')->assertStatus(200)->assertJsonPath('success', true);
     }
 
     /**

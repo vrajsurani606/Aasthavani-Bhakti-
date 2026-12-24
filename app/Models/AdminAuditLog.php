@@ -29,10 +29,10 @@ class AdminAuditLog extends Model
         return $this->belongsTo(User::class, 'admin_id');
     }
 
-    public static function record(string $action, ?string $targetType = null, ?int $targetId = null, ?array $details = null): self
+    public static function record(string $action, ?string $targetType = null, ?int $targetId = null, ?array $details = null, ?int $actorId = null): self
     {
         return static::create([
-            'admin_id' => auth()->id() ?? 1,
+            'admin_id' => $actorId ?? auth()->id(),
             'action' => $action,
             'target_type' => $targetType,
             'target_id' => $targetId,

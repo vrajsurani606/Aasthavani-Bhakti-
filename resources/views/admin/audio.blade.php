@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', __('Audio') . ' — ' . __('Bhakti Stream'))
+@section('title', __('Audio') . ' — ' . 'Aasthavani Admin')
 @section('header_title', __('Audio'))
 
 @section('content')
@@ -10,7 +10,7 @@
         <div>
             <div style="display: flex; align-items: center; gap: 0.75rem;">
                 <h3 style="font-family: var(--font-heading); font-size: 1.25rem; font-weight: 800; color: var(--text-heading); letter-spacing: -0.015em;">
-                    {{ __('Audio') }}
+                    {{ isset($selectedCategory) && $selectedCategory ? $selectedCategory->name . ' — ' : '' }}{{ __('Audio') }}
                 </h3>
                 <span class="gold-pill">{{ $tracks->total() }}</span>
             </div>
@@ -20,6 +20,22 @@
         </div>
 
         <div style="display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap;">
+            <form method="GET" action="{{ route('admin.audio') }}" style="display: flex; align-items: center; gap: 0.5rem;">
+                <select name="category_id" onchange="this.form.submit()" style="padding: 0.48rem 0.85rem; font-size: 0.82rem; border-radius: 8px;">
+                    <option value="">All Categories</option>
+                    @foreach($categories as $c)
+                        <option value="{{ $c->id }}" {{ (isset($categoryId) && $categoryId == $c->id) ? 'selected' : '' }}>
+                            {{ $c->name }}
+                        </option>
+                    @endforeach
+                </select>
+                @if(isset($categoryId) && $categoryId)
+                    <a href="{{ route('admin.audio') }}" class="btn-outline" style="padding: 0.45rem 0.8rem; font-size: 0.8rem; text-decoration: none; color: var(--text-heading); border-color: var(--border-subtle);">
+                        <i class="fa-solid fa-xmark"></i> Reset
+                    </a>
+                @endif
+            </form>
+
             <div class="table-search-box">
                 <i class="fa-solid fa-magnifying-glass"></i>
                 <input type="text" id="audioSearchInput" onkeyup="filterAudioTable()" placeholder="{{ __('Search') }}">
@@ -42,6 +58,7 @@
                     <th>{{ __('Category') }}</th>
                     <th>{{ __('Duration') }}</th>
                     <th>{{ __('Plays') }}</th>
+                    <th>Trending</th>
                     <th>{{ __('Status') }}</th>
                     <th style="width: 150px; text-align: center;">{{ __('Actions') }}</th>
                 </tr>
@@ -62,7 +79,7 @@
                         </td>
                         <td>
                             <span class="status-pill status-info" style="font-size: 0.7rem;">
-                                {{ $t->category->name ?? 'ભજન' }}
+                                {{ $t->category->name ?? 'Bhajan' }}
                             </span>
                         </td>
                         <td>
@@ -77,6 +94,17 @@
                             </strong>
                         </td>
                         <td>
+                            <form action="{{ route('admin.audio.toggle_trending', $t->id) }}" method="POST" style="display: inline; margin: 0;">
+                                @csrf
+                                <button type="submit"
+                                        title="{{ $t->is_trending ? 'Disable Trending' : 'Enable Trending' }}"
+                                        style="border: 1px solid {{ $t->is_trending ? 'rgba(234, 88, 12, 0.45)' : 'var(--border-subtle)' }}; background: {{ $t->is_trending ? 'rgba(234, 88, 12, 0.14)' : 'var(--bg-subtle)' }}; color: {{ $t->is_trending ? '#EA580C' : 'var(--text-muted)' }}; padding: 0.25rem 0.65rem; border-radius: 9999px; font-size: 0.72rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem;">
+                                    <i class="fa-solid fa-fire"></i>
+                                    {{ $t->is_trending ? 'Trending ON' : 'Off' }}
+                                </button>
+                            </form>
+                        </td>
+                        <td>
                             @if($t->is_premium)
                                 <span class="status-pill status-warning" style="font-size: 0.7rem;">VIP</span>
                             @else
@@ -86,12 +114,12 @@
                         <td>
                             <div class="table-action-group" style="justify-content: center;">
                                 <!-- Play Preview Modal Trigger -->
-                                <button type="button" class="action-btn action-btn-play" title="{{ __('Play') }}" onclick='playAudioModal({!! json_encode($t) !!})'>
+                                <button type="button" class="action-btn action-btn-play" title="{{ __('Play') }}" onclick='playAudioModal({!! json_encode($t, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) !!})'>
                                     <i class="fa-solid fa-play"></i>
                                 </button>
 
                                 <!-- Edit Modal Trigger -->
-                                <button type="button" class="action-btn action-btn-edit" title="{{ __('Edit') }}" onclick='editAudioModal({!! json_encode($t) !!})'>
+                                <button type="button" class="action-btn action-btn-edit" title="{{ __('Edit') }}" onclick='editAudioModal({!! json_encode($t, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) !!})'>
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
 
@@ -147,7 +175,7 @@
                         <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">{{ __('Category') }} *</label>
                         <select name="category_id" required style="width: 100%;">
                             @foreach($categories as $c)
-                                <option value="{{ $c->id }}">{{ $c->name }}</option>
+                                <option value="{{ $c->id }}" {{ (isset($categoryId) && $categoryId == $c->id) ? 'selected' : '' }}>{{ $c->name }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -155,13 +183,23 @@
 
                 <div class="admin-form-row">
                     <div>
-                        <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">{{ __('Narrator / Artist') }} *</label>
-                        <input type="text" name="artist_narrator" required placeholder="{{ __('Narrator / Artist') }}" style="width: 100%;">
+                        <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">Select Artist *</label>
+                        <select name="artist_id" style="width: 100%;">
+                            <option value="">-- Choose Artist --</option>
+                            @foreach($artists as $a)
+                                <option value="{{ $a->id }}">{{ $a->name }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div>
-                        <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">{{ __('Duration') }} (Seconds)</label>
-                        <input type="number" name="duration_seconds" value="360" style="width: 100%;">
+                        <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">Narrator / Speaker (Optional)</label>
+                        <input type="text" name="artist_narrator" placeholder="Auto-filled from Artist if blank" style="width: 100%;">
                     </div>
+                </div>
+
+                <div style="margin-bottom: 1.1rem;">
+                    <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">{{ __('Duration') }} (Seconds)</label>
+                    <input type="number" name="duration_seconds" value="360" style="width: 100%;">
                 </div>
 
                 <div style="margin-bottom: 1.1rem;">
@@ -178,6 +216,10 @@
                     <label style="display: flex; align-items: center; gap: 0.45rem; cursor: pointer;">
                         <input type="checkbox" name="is_premium" value="1" style="accent-color: var(--gold-primary);">
                         <span>{{ __('Premium Only') }}</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 0.45rem; cursor: pointer;">
+                        <input type="checkbox" name="is_trending" value="1" style="accent-color: #EA580C;">
+                        <span>Trending Bhajan</span>
                     </label>
                 </div>
             </div>
@@ -225,13 +267,23 @@
 
                 <div class="admin-form-row">
                     <div>
-                        <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">{{ __('Narrator / Artist') }} *</label>
-                        <input type="text" name="artist_narrator" id="editAudioNarrator" required style="width: 100%;">
+                        <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">Select Artist *</label>
+                        <select name="artist_id" id="editAudioArtistId" style="width: 100%;">
+                            <option value="">-- Choose Artist --</option>
+                            @foreach($artists as $a)
+                                <option value="{{ $a->id }}">{{ $a->name }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div>
-                        <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">{{ __('Duration') }} (Seconds)</label>
-                        <input type="number" name="duration_seconds" id="editAudioDuration" style="width: 100%;">
+                        <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">Narrator / Speaker (Optional)</label>
+                        <input type="text" name="artist_narrator" id="editAudioNarrator" style="width: 100%;">
                     </div>
+                </div>
+
+                <div style="margin-bottom: 1.1rem;">
+                    <label style="display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 0.35rem; font-weight: 600;">{{ __('Duration') }} (Seconds)</label>
+                    <input type="number" name="duration_seconds" id="editAudioDuration" style="width: 100%;">
                 </div>
 
                 <div style="margin-bottom: 1.1rem;">
@@ -248,6 +300,10 @@
                     <label style="display: flex; align-items: center; gap: 0.45rem; cursor: pointer;">
                         <input type="checkbox" name="is_premium" id="editAudioPremium" value="1" style="accent-color: var(--gold-primary);">
                         <span>{{ __('Premium Only') }}</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 0.45rem; cursor: pointer;">
+                        <input type="checkbox" name="is_trending" id="editAudioTrending" value="1" style="accent-color: #EA580C;">
+                        <span>Trending Bhajan</span>
                     </label>
                 </div>
             </div>
@@ -305,11 +361,13 @@
         document.getElementById('editAudioForm').action = "/admin/audio/" + track.id;
         document.getElementById('editAudioTitle').value = track.title || '';
         document.getElementById('editAudioCategory').value = track.category_id || '';
+        document.getElementById('editAudioArtistId').value = track.artist_id || '';
         document.getElementById('editAudioNarrator').value = track.artist_narrator || '';
         document.getElementById('editAudioDuration').value = track.duration_seconds || 0;
         document.getElementById('editAudioUrl').value = track.audio_url || '';
         document.getElementById('editAudioThumb').value = track.thumbnail || '';
         document.getElementById('editAudioPremium').checked = !!track.is_premium;
+        document.getElementById('editAudioTrending').checked = !!track.is_trending;
 
         openModal('editAudioModal');
     }

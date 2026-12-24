@@ -103,14 +103,7 @@ class BhaktiPlayerEngine {
 
             const track = this.currentTrack;
             if (track?.audio_url) {
-                this.audio.src = track.audio_url;
-                if (this.state.position > 0) {
-                    this.audio.addEventListener('loadedmetadata', () => {
-                        if (this.state.position < (this.audio.duration || Infinity)) {
-                            this.audio.currentTime = this.state.position;
-                        }
-                    }, { once: true });
-                }
+                this.attachAudioSource(track.audio_url, false, this.state.position > 0 ? this.state.position : 0);
                 if (saved.popupVisible) {
                     this.showPopup(Boolean(saved.popupMinimized));
                 }
@@ -223,6 +216,7 @@ class BhaktiPlayerEngine {
         const card = document.getElementById('floatingPlayerPopup');
         card?.classList.remove('is-visible', 'is-minimized');
         this.updatePlaybackUI();
+        this.saveState();
     }
 
     startVideoPopup(meta) {
@@ -309,7 +303,7 @@ class BhaktiPlayerEngine {
 
         if (isVideo) {
             document.querySelectorAll('[data-player-title]').forEach(el => { el.textContent = this.videoState.title || 'Bhakti Video'; });
-            document.querySelectorAll('[data-player-artist]').forEach(el => { el.textContent = this.videoState.artist || 'Bhakti Stream'; });
+            document.querySelectorAll('[data-player-artist]').forEach(el => { el.textContent = this.videoState.artist || 'Aasthavani'; });
             if (this.videoState.poster) {
                 document.querySelectorAll('[data-player-art]').forEach(el => { el.src = this.videoState.poster; });
             }
@@ -410,6 +404,11 @@ class BhaktiPlayerEngine {
             if (['input', 'textarea', 'select'].includes(tag) || document.activeElement?.isContentEditable) {
                 return;
             }
+            if ((e.code === 'Enter' || e.code === 'Space') && document.activeElement?.matches?.('[role="button"][data-play-track]')) {
+                e.preventDefault();
+                document.activeElement.click();
+                return;
+            }
             if (e.code === 'Space' && this.currentTrack) {
                 e.preventDefault();
                 this.togglePlay();
@@ -426,8 +425,16 @@ class BhaktiPlayerEngine {
     }
 
     playTrack(track) {
-        if (!track || !track.audio_url) {
-            showToast('Audio URL not available for this track.', 'error');
+        if (!track) {
+            showToast('Audio track not found.', 'error');
+            return;
+        }
+        if (track.is_locked || !track.audio_url) {
+            if (typeof window.openVipPaywallModal === 'function') {
+                window.openVipPaywallModal(track);
+            } else {
+                showToast('VIP Membership required. Unlock full audio access on Plans & Pricing.', 'info');
+            }
             return;
         }
         const existingIdx = this.state.queue.findIndex(t => t.id === track.id);
@@ -441,9 +448,14 @@ class BhaktiPlayerEngine {
     }
 
     playQueue(list, startIndex = 0) {
-        const playable = (list || []).filter(t => t && t.audio_url);
+        const items = list || [];
+        const playable = items.filter(t => t && !t.is_locked && t.audio_url);
         if (!playable.length) {
-            showToast('No audio tracks available in this collection.', 'error');
+            if (items.length && typeof window.openVipPaywallModal === 'function') {
+                window.openVipPaywallModal(items[0]);
+            } else {
+                showToast('VIP Membership required to listen to this collection.', 'info');
+            }
             return;
         }
         this.state.queue = playable;
@@ -452,7 +464,15 @@ class BhaktiPlayerEngine {
     }
 
     enqueue(track) {
-        if (!track || !track.audio_url) return;
+        if (!track) return;
+        if (track.is_locked || !track.audio_url) {
+            if (typeof window.openVipPaywallModal === 'function') {
+                window.openVipPaywallModal(track);
+            } else {
+                showToast('VIP Membership required to queue this premium track.', 'info');
+            }
+            return;
+        }
         if (!this.state.queue.some(t => t.id === track.id)) {
             this.state.queue.push(track);
         }
@@ -466,16 +486,49 @@ class BhaktiPlayerEngine {
         showToast(`Added "${track.title}" to queue`, 'success');
     }
 
+    attachAudioSource(url, autoPlay = true, resumePos = 0) {
+        if (this.audioHls) {
+            try { this.audioHls.destroy(); } catch {}
+            this.audioHls = null;
+        }
+        const isHls = typeof url === 'string' && url.includes('.m3u8');
+        if (isHls && Hls.isSupported()) {
+            this.audioHls = new Hls();
+            this.audioHls.loadSource(url);
+            this.audioHls.attachMedia(this.audio);
+            this.audioHls.on(Hls.Events.MANIFEST_PARSED, () => {
+                if (resumePos > 0 && resumePos < (this.audio.duration || Infinity)) {
+                    this.audio.currentTime = resumePos;
+                }
+                if (autoPlay) {
+                    this.audio.play().catch(() => this.setLoading(false));
+                }
+            });
+            this.audioHls.on(Hls.Events.ERROR, (_, data) => {
+                if (data?.fatal) this.setLoading(false);
+            });
+        } else {
+            this.audio.src = url;
+            if (resumePos > 0) {
+                this.audio.addEventListener('loadedmetadata', () => {
+                    if (resumePos < (this.audio.duration || Infinity)) {
+                        this.audio.currentTime = resumePos;
+                    }
+                }, { once: true });
+            }
+            if (autoPlay) {
+                this.audio.play().catch(() => this.setLoading(false));
+            }
+        }
+    }
+
     loadAndPlayCurrent() {
         const track = this.currentTrack;
         if (!track) return;
         this.stopVideoPopup();
         this.setLoading(true);
-        this.audio.src = track.audio_url;
         this.audio.playbackRate = this.state.speed;
-        this.audio.play().catch(() => {
-            this.setLoading(false);
-        });
+        this.attachAudioSource(track.audio_url, true, 0);
         this.showPopup(false);
         this.recordRecent(track);
         this.saveState();
@@ -645,8 +698,8 @@ class BhaktiPlayerEngine {
         if (!('mediaSession' in navigator) || !track) return;
         try {
             navigator.mediaSession.metadata = new MediaMetadata({
-                title: track.title || 'Bhakti Stream',
-                artist: track.artist || 'Bhakti Stream',
+                title: track.title || 'Aasthavani',
+                artist: track.artist || 'Aasthavani',
                 album: track.album || 'Sacred Devotional Audio',
                 artwork: track.thumbnail ? [{ src: track.thumbnail, sizes: '512x512', type: 'image/jpeg' }] : [],
             });
@@ -769,7 +822,7 @@ class BhaktiPlayerEngine {
         const track = this.currentTrack;
         const fallbackImg = window.__BHAKTI_CONFIG__?.defaultCover || '/images/art/aarti-thali.jpg';
         const title = track?.title || 'Select a Bhajan or Aarti';
-        const artist = track?.artist || 'Bhakti Stream';
+        const artist = track?.artist || 'Aasthavani';
         const art = track?.thumbnail || fallbackImg;
 
         document.querySelectorAll('[data-player-title]').forEach(el => { el.textContent = title; });
@@ -875,9 +928,9 @@ class BhaktiPlayerEngine {
         this.state.queue.forEach((item, idx) => {
             const row = document.createElement('div');
             const active = idx === this.state.index;
-            row.className = `flex items-center gap-3 p-2.5 rounded-xl cursor-pointer transition ${active ? 'badge-soft !rounded-xl !p-2.5' : 'hover:bg-black/5'}`;
+            row.className = `flex items-center gap-3 p-2.5 rounded-xl cursor-pointer transition ${active ? 'badge-soft !rounded-xl !p-2.5' : 'hover:bg-amber-500/10'}`;
             row.innerHTML = `
-                <img src="${item.thumbnail || ''}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0">
+                <img src="${item.thumbnail || '/images/art/krishna-flute.jpg'}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0">
                 <div class="min-w-0 flex-1">
                     <div class="text-sm font-semibold truncate ${active ? 'text-accent' : 'text-ink'}"></div>
                     <div class="text-xs text-ink-muted truncate"></div>
@@ -885,7 +938,7 @@ class BhaktiPlayerEngine {
                 <button type="button" class="text-ink-muted hover:text-red-500 p-1" title="Remove">&times;</button>
             `;
             row.querySelector('.text-sm').textContent = item.title;
-            row.querySelector('.text-xs').textContent = item.artist || 'Bhakti Stream';
+            row.querySelector('.text-xs').textContent = item.artist || 'Aasthavani';
             row.addEventListener('click', (e) => {
                 if (e.target.tagName === 'BUTTON') {
                     e.stopPropagation();

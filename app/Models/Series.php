@@ -25,6 +25,7 @@ class Series extends Model
         'is_premium',
         'status',
         'is_featured',
+        'is_trending',
         'published_at',
     ];
 
@@ -34,6 +35,7 @@ class Series extends Model
             'available_languages' => 'array',
             'is_premium' => 'boolean',
             'is_featured' => 'boolean',
+            'is_trending' => 'boolean',
             'total_episodes' => 'integer',
             'published_at' => 'datetime',
         ];

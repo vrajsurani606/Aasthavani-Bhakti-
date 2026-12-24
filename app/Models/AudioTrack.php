@@ -24,6 +24,7 @@ class AudioTrack extends Model
         'lyrics',
         'language',
         'is_premium',
+        'is_trending',
         'display_order',
         'plays_count',
         'status',
@@ -34,6 +35,7 @@ class AudioTrack extends Model
         return [
             'duration_seconds' => 'integer',
             'is_premium' => 'boolean',
+            'is_trending' => 'boolean',
             'display_order' => 'integer',
             'plays_count' => 'integer',
         ];

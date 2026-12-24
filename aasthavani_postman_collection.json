@@ -1,0 +1,1019 @@
+{
+  "info": {
+    "_postman_id": "aasthavani-api-v1-collection",
+    "name": "Aasthavani — Complete API v1 Collection",
+    "description": "Complete Postman Collection for Aasthavani Backend APIs (routes/api.php). Change `base_url` to http://127.0.0.1:8000 for local or https://www.aasthavani.com for production. Running `Verify OTP` automatically saves `{{token}}`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "https://www.aasthavani.com", "type": "string" },
+    { "key": "token", "value": "", "type": "string" },
+    { "key": "lang", "value": "en", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "0. Health",
+      "item": [
+        {
+          "name": "API Health Check",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/health",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "health"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Auth & Account",
+      "item": [
+        {
+          "name": "Send OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"9876543210\",\n  \"country_code\": \"+91\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/send-otp",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "auth", "send-otp"]
+            }
+          }
+        },
+        {
+          "name": "Verify OTP (Auto-saves token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json && json.token) {",
+                  "    pm.collectionVariables.set('token', json.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"9876543210\",\n  \"country_code\": \"+91\",\n  \"otp\": \"123456\",\n  \"device_id\": \"postman-device-01\",\n  \"device_name\": \"Postman Desktop\",\n  \"device_type\": \"web\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/verify-otp",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "auth", "verify-otp"]
+            }
+          }
+        },
+        {
+          "name": "Logout Extra Device (When 4-Device Limit Reached)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"device_management_token\": \"PASTE_TOKEN_FROM_409_RESPONSE\",\n  \"device_record_id\": 1,\n  \"logout_all\": false,\n  \"device_id\": \"postman-device-01\",\n  \"device_name\": \"Postman Desktop\",\n  \"device_type\": \"web\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/logout-device",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "auth", "logout-device"]
+            }
+          }
+        },
+        {
+          "name": "Logout Current Device",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/logout",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "auth", "logout"]
+            }
+          }
+        },
+        {
+          "name": "Logout All Devices",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/logout-all",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "auth", "logout-all"]
+            }
+          }
+        },
+        {
+          "name": "Delete Account",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "DELETE",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/delete-account",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "auth", "delete-account"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Profile",
+      "item": [
+        {
+          "name": "Get Profile",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/profile",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "profile"]
+            }
+          }
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "PUT",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Devotee Name\",\n  \"email\": \"devotee@example.com\",\n  \"gender\": \"prefer_not_to_say\",\n  \"country\": \"IN\",\n  \"language_preference\": \"en\",\n  \"favorite_deity\": \"krishna\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/profile",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "profile"]
+            }
+          }
+        },
+        {
+          "name": "Delete Profile (Alias)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "DELETE",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/profile",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "profile"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Discovery & Content",
+      "item": [
+        {
+          "name": "Home",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/home?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "home"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        },
+        {
+          "name": "Home Feed (Category & Type Filter)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/home/feed?category=all&type=all&lang={{lang}}&page=1&per_page=20",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "home", "feed"],
+              "query": [
+                { "key": "category", "value": "all" },
+                { "key": "type", "value": "all", "description": "all (series+audio) | series | audio | episode" },
+                { "key": "lang", "value": "{{lang}}" },
+                { "key": "page", "value": "1" },
+                { "key": "per_page", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Categories List",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/categories?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "categories"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        },
+        {
+          "name": "Category Detail",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/categories/1?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "categories", "1"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        },
+        {
+          "name": "Series List (Filter by Category)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/series?category=all&lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "series"],
+              "query": [
+                { "key": "category", "value": "all" },
+                { "key": "lang", "value": "{{lang}}" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Trending Series (No Pagination)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/series/trending?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "series", "trending"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        },
+        {
+          "name": "Series Detail",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/series/1?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "series", "1"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        },
+        {
+          "name": "Video / Episode Detail",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/videos/1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "videos", "1"]
+            }
+          }
+        },
+        {
+          "name": "Audio List",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/audio?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "audio"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        },
+        {
+          "name": "Trending Bhajans / Audio",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/audio/trending?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "audio", "trending"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        },
+        {
+          "name": "Artists List",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/artists?per_page=20",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "artists"],
+              "query": [{ "key": "per_page", "value": "20" }]
+            }
+          }
+        },
+        {
+          "name": "Artist Detail (by ID or Slug)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/artists/1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "artists", "1"]
+            }
+          }
+        },
+        {
+          "name": "Playlists List",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/playlists?lang={{lang}}&page=1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "playlists"],
+              "query": [
+                { "key": "lang", "value": "{{lang}}" },
+                { "key": "page", "value": "1" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Playlist Detail + Tracks",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/playlists/1?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "playlists", "1"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        },
+        {
+          "name": "Deity Detail (All Content)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/deities/krishna?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "deities", "krishna"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        },
+        {
+          "name": "Audio Detail",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/audio/1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "audio", "1"]
+            }
+          }
+        },
+        {
+          "name": "Search",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/search?q=shiv",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "search"],
+              "query": [{ "key": "q", "value": "shiv" }]
+            }
+          }
+        },
+        {
+          "name": "Supported Languages",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/languages",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "languages"]
+            }
+          }
+        },
+        {
+          "name": "CMS Page by Slug",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/cms/privacy-policy",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "cms", "privacy-policy"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Explore, Deities & Panchang",
+      "item": [
+        {
+          "name": "Explore Page",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/explore?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "explore"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        },
+        {
+          "name": "Explore Topic Detail",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/explore/topics/hanuman?lang={{lang}}&page=1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "explore", "topics", "hanuman"],
+              "query": [
+                { "key": "lang", "value": "{{lang}}" },
+                { "key": "page", "value": "1" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Deities List",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/deities?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "deities"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        },
+        {
+          "name": "Panchang (Full)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/panchang?date=2026-12-19&lat=23.0225&lng=72.5714&tz=Asia/Kolkata&lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "panchang"],
+              "query": [
+                { "key": "date", "value": "2026-12-19" },
+                { "key": "lat", "value": "23.0225" },
+                { "key": "lng", "value": "72.5714" },
+                { "key": "tz", "value": "Asia/Kolkata" },
+                { "key": "lang", "value": "{{lang}}" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Panchang Today (Summary)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/panchang/today?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "panchang", "today"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        },
+        {
+          "name": "Live Aarti Streams List",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/live-aarti",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "live-aarti"]
+            }
+          }
+        },
+        {
+          "name": "Live Aarti Detail",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/live-aarti/1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "live-aarti", "1"]
+            }
+          }
+        },
+        {
+          "name": "Set Live Aarti Reminder",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/live-aarti/1/remind",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "live-aarti", "1", "remind"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Wallpapers & Ringtones",
+      "item": [
+        {
+          "name": "Wallpaper Categories",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/wallpapers/categories?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "wallpapers", "categories"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        },
+        {
+          "name": "Wallpapers List",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/wallpapers?category=for-you&media_type=all&lang={{lang}}&page=1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "wallpapers"],
+              "query": [
+                { "key": "category", "value": "for-you" },
+                { "key": "media_type", "value": "all" },
+                { "key": "lang", "value": "{{lang}}" },
+                { "key": "page", "value": "1" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ringtone Categories",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ringtones/categories?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "ringtones", "categories"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        },
+        {
+          "name": "Ringtones & Message Tones",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ringtones?tone_type=ringtone&category=for-you&lang={{lang}}&page=1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "ringtones"],
+              "query": [
+                { "key": "tone_type", "value": "ringtone" },
+                { "key": "category", "value": "for-you" },
+                { "key": "lang", "value": "{{lang}}" },
+                { "key": "page", "value": "1" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Name Ringtone Templates",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ringtones/name-templates?lang={{lang}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "ringtones", "name-templates"],
+              "query": [{ "key": "lang", "value": "{{lang}}" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Secure Streaming",
+      "item": [
+        {
+          "name": "Get Signed Stream URL (audio | episode)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/stream/audio/1/url",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "stream", "audio", "1", "url"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Playback & Favorites",
+      "item": [
+        {
+          "name": "Save Playback Progress",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"media_type\": \"audio\",\n  \"media_id\": 1,\n  \"position_seconds\": 45,\n  \"total_seconds\": 240\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/playback/progress",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "playback", "progress"]
+            }
+          }
+        },
+        {
+          "name": "Continue Watching",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/playback/continue-watching",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "playback", "continue-watching"]
+            }
+          }
+        },
+        {
+          "name": "Continue Listening",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/playback/continue-listening",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "playback", "continue-listening"]
+            }
+          }
+        },
+        {
+          "name": "Playback History",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/playback/history",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "playback", "history"]
+            }
+          }
+        },
+        {
+          "name": "Get Favorites",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/favorites",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "favorites"]
+            }
+          }
+        },
+        {
+          "name": "Toggle Favorite",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"favoritable_type\": \"audio_track\",\n  \"favoritable_id\": 1\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/favorites/toggle",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "favorites", "toggle"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Subscriptions & Payments",
+      "item": [
+        {
+          "name": "Get Plans",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/plans",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "plans"]
+            }
+          }
+        },
+        {
+          "name": "Current Subscription",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/subscriptions/current",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "subscriptions", "current"]
+            }
+          }
+        },
+        {
+          "name": "Start Trial",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"plan_id\": 1\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/subscriptions/trial",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "subscriptions", "trial"]
+            }
+          }
+        },
+        {
+          "name": "Create Checkout Order",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"plan_id\": 1,\n  \"mode\": \"auto\",\n  \"terms_accepted\": true\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/subscriptions/checkout",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "subscriptions", "checkout"]
+            }
+          }
+        },
+        {
+          "name": "Verify Payment",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": \"order_xyz\",\n  \"payment_id\": \"pay_xyz\",\n  \"signature\": \"razorpay_hmac_signature\",\n  \"subscription_id\": \"sub_xyz\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/subscriptions/verify-payment",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "subscriptions", "verify-payment"]
+            }
+          }
+        },
+        {
+          "name": "Cancel Subscription (Stop Autopay)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/subscriptions/cancel",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "subscriptions", "cancel"]
+            }
+          }
+        },
+        {
+          "name": "Payment History",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/payments/history",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "payments", "history"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Devices, Notifications, Referral & Support",
+      "item": [
+        {
+          "name": "Register Device",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"device_id\": \"postman-device-01\",\n  \"device_name\": \"Postman Web\",\n  \"device_type\": \"web\",\n  \"push_token\": \"fcm_sample_token\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/devices/register",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "devices", "register"]
+            }
+          }
+        },
+        {
+          "name": "Unregister Device",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "DELETE",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/devices/1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "devices", "1"]
+            }
+          }
+        },
+        {
+          "name": "Notifications",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/notifications",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "notifications"]
+            }
+          }
+        },
+        {
+          "name": "Get My Referral Code",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/referral/code",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "referral", "code"]
+            }
+          }
+        },
+        {
+          "name": "Redeem Referral Code",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"ABC123\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/referral/redeem",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "referral", "redeem"]
+            }
+          }
+        },
+        {
+          "name": "Referral Invites List",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/v1/referral/invites",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "referral", "invites"]
+            }
+          }
+        },
+        {
+          "name": "Submit Support Ticket",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Devotee\",\n  \"email\": \"devotee@example.com\",\n  \"phone\": \"9876543210\",\n  \"subject\": \"Audio playback help\",\n  \"message\": \"Need help with subscription.\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/support",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "support"]
+            }
+          }
+        },
+        {
+          "name": "Submit App Rating / Feedback",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 5,\n  \"category\": \"experience\",\n  \"message\": \"Great devotional app!\",\n  \"app_version\": \"1.0.5\",\n  \"platform\": \"web\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/feedback",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "feedback"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

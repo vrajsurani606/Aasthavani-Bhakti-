@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="gu" class="dark">
+<html lang="en" class="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>એડમિનિસ્ટ્રેટર લૉગિન — આસ્થાવાણી (Aasthavani) પ્રો કંટ્રોલ સેન્ટર</title>
+    <title>Admin Login — Aasthavani Control Center</title>
     <link rel="icon" type="image/jpeg" href="{{ asset('images/brand/aasthavani-icon-3d.jpg') }}">
 
     <!-- Font Awesome 6 Local & CDN Fallback -->
@@ -16,16 +16,18 @@
     <!-- Google Fonts: Inter (UI) & Manrope (Headings) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Manrope:wght@500;600;700;800&family=Noto+Sans+Gujarati:wght@400;500;600;700;800&family=Tiro+Devanagari+Hindi:ital@0;1&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
 
     <style>
         :root {
-            --bg-base: #06070B;
-            --bg-card: rgba(14, 17, 26, 0.88);
-            --gold-primary: #F59E0B;
-            --gold-gradient: linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%);
-            --border-subtle: rgba(255, 255, 255, 0.08);
-            --border-gold: rgba(245, 158, 11, 0.35);
+            --bg-canvas: #F4F6F9;
+            --bg-card: #FFFFFF;
+            --text-heading: #0F172A;
+            --text-body: #334155;
+            --text-muted: #64748B;
+            --border-subtle: #E2E8F0;
+            --gold-primary: #D97706;
+            --gold-gradient: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
         }
 
         * {
@@ -35,16 +37,15 @@
             -webkit-font-smoothing: antialiased;
         }
 
-        body, input, button, select, textarea, p, span:not([class*="fa-"]), a, label {
-            font-family: 'Inter', 'Noto Sans Gujarati', sans-serif;
+        body, input, button, label, span, p, a {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         }
 
         h1, h2, h3, h4, .visual-title {
-            font-family: 'Manrope', 'Noto Sans Gujarati', sans-serif;
+            font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             letter-spacing: -0.02em;
         }
 
-        /* Essential Font Awesome Icon Family Protection */
         .fa, .fa-solid, .fa-regular, .fa-brands, .fas, .far, .fab, i[class*="fa-"] {
             font-family: "Font Awesome 6 Free", "Font Awesome 6 Brands" !important;
             font-style: normal !important;
@@ -55,255 +56,391 @@
         }
 
         body {
-            background-color: var(--bg-base);
-            color: #F1F5F9;
+            background-color: var(--bg-canvas);
+            color: var(--text-body);
             min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-            overflow-x: hidden;
         }
 
-        /* Split Screen Container */
         .admin-login-layout {
             display: grid;
-            grid-template-columns: 1.15fr 1fr;
-            width: 100%;
+            grid-template-columns: 1.08fr 0.92fr;
             min-height: 100vh;
+            width: 100%;
         }
 
-        /* Left Hero Visual Showcase */
         .login-visual-pane {
             position: relative;
-            background: #090B12;
             overflow: hidden;
+            background: linear-gradient(155deg, #FFFBEB 0%, #FEF3C7 48%, #F8FAFC 100%);
+            border-right: 1px solid var(--border-subtle);
+            padding: 2.75rem 3.5rem;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            padding: 4.5rem;
+            gap: 1.5rem;
         }
 
-        .login-visual-bg {
-            position: absolute;
-            inset: 0;
-            background-image: url('{{ asset('images/art/ram-ayodhya.jpg') }}');
-            background-size: cover;
-            background-position: center;
-            opacity: 0.35;
-            filter: contrast(1.15) saturate(1.2);
-            transform: scale(1.05);
-            transition: transform 8s ease;
-        }
-
-        .login-visual-overlay {
-            position: absolute;
-            inset: 0;
-            background: linear-gradient(180deg, rgba(6, 7, 11, 0.7) 0%, rgba(6, 7, 11, 0.85) 60%, #06070B 100%),
-                        linear-gradient(90deg, transparent 0%, rgba(6, 7, 11, 0.9) 100%);
-        }
-
-        .visual-pane-content {
+        .visual-header-block {
             position: relative;
-            z-index: 10;
+            z-index: 2;
+            animation: fadeSlideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
         }
 
         .brand-pill {
             display: inline-flex;
             align-items: center;
-            gap: 0.6rem;
-            padding: 0.45rem 1.1rem;
-            background: rgba(245, 158, 11, 0.12);
-            border: 1px solid rgba(245, 158, 11, 0.3);
+            gap: 0.55rem;
+            background: #FFFFFF;
+            border: 1px solid #FDE68A;
+            padding: 0.42rem 0.95rem;
             border-radius: 9999px;
-            color: #FDE68A;
-            font-size: 0.82rem;
+            font-size: 0.78rem;
             font-weight: 700;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-            margin-bottom: 2rem;
+            color: #B45309;
+            margin-bottom: 1.25rem;
+            width: fit-content;
+            box-shadow: 0 2px 6px rgba(217, 119, 6, 0.08);
+        }
+
+        .pulse-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10B981;
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5);
+            animation: pulseLive 2s infinite;
         }
 
         .visual-title {
-            font-family: var(--font-heading, 'Manrope', sans-serif);
-            font-size: 2.8rem;
+            font-size: 2.35rem;
             font-weight: 800;
-            line-height: 1.2;
-            color: #FFFFFF;
-            margin-bottom: 1.2rem;
-            text-shadow: 0 4px 20px rgba(0, 0, 0, 0.8);
+            color: var(--text-heading);
+            line-height: 1.12;
+            margin-bottom: 0.75rem;
         }
 
-        .visual-shloka {
-            font-family: 'Tiro Devanagari Hindi', serif;
-            font-size: 1.35rem;
-            color: #FBBF24;
-            margin-bottom: 1.4rem;
+        .visual-subtitle {
+            font-size: 0.96rem;
+            color: #475569;
             line-height: 1.6;
-            text-shadow: 0 0 15px rgba(245, 158, 11, 0.3);
+            max-width: 500px;
         }
 
-        .visual-narrative {
-            color: #94A3B8;
-            font-size: 0.98rem;
-            line-height: 1.7;
-            max-width: 520px;
+        /* Animated Sacred Orbit + Live Platform Cards */
+        .visual-stage {
+            position: relative;
+            z-index: 2;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 290px;
+            animation: fadeSlideUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
         }
+
+        .mandala-orbit-wrap {
+            position: relative;
+            width: 260px;
+            height: 260px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .orbit-ring {
+            position: absolute;
+            border-radius: 50%;
+            border: 1.5px dashed rgba(217, 119, 6, 0.28);
+            pointer-events: none;
+        }
+
+        .orbit-ring-outer {
+            width: 256px;
+            height: 256px;
+            animation: spinSlow 36s linear infinite;
+        }
+
+        .orbit-ring-inner {
+            width: 184px;
+            height: 184px;
+            border-style: solid;
+            border-color: rgba(245, 158, 11, 0.22);
+            animation: spinReverse 24s linear infinite;
+        }
+
+        .orbit-dot {
+            position: absolute;
+            top: -5px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #F59E0B;
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.55);
+        }
+
+        .orbit-center-emblem {
+            position: relative;
+            width: 104px;
+            height: 104px;
+            border-radius: 26px;
+            background: #FFFFFF;
+            padding: 6px;
+            border: 1.5px solid #FDE68A;
+            box-shadow: 0 18px 38px rgba(217, 119, 6, 0.18);
+            animation: floatSlow 5s ease-in-out infinite;
+            z-index: 3;
+        }
+
+        .orbit-center-emblem img {
+            width: 100%;
+            height: 100%;
+            border-radius: 20px;
+            object-fit: cover;
+        }
+
+        /* Floating Mini Telemetry Cards */
+        .float-stat-card {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(8px);
+            border: 1px solid #E2E8F0;
+            border-radius: 12px;
+            padding: 0.65rem 0.9rem;
+            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            z-index: 4;
+            min-width: 185px;
+        }
+
+        .float-card-top-left {
+            top: 14px;
+            left: -65px;
+            animation: floatCardA 6s ease-in-out infinite;
+        }
+
+        .float-card-bottom-right {
+            bottom: 14px;
+            right: -65px;
+            animation: floatCardB 6.5s ease-in-out infinite;
+        }
+
+        .float-card-top-right {
+            top: 34px;
+            right: -72px;
+            animation: floatCardB 5.5s ease-in-out infinite;
+        }
+
+        /* Animated 4-bar Equalizer */
+        .eq-bars {
+            display: inline-flex;
+            align-items: flex-end;
+            gap: 2.5px;
+            height: 18px;
+            padding: 2px 4px;
+            background: #FEF3C7;
+            border-radius: 6px;
+        }
+
+        .eq-bars span {
+            width: 3px;
+            background: #D97706;
+            border-radius: 999px;
+            animation: eqBounce 1.1s ease-in-out infinite;
+        }
+
+        .eq-bars span:nth-child(1) { height: 6px; animation-delay: 0s; }
+        .eq-bars span:nth-child(2) { height: 14px; animation-delay: 0.2s; }
+        .eq-bars span:nth-child(3) { height: 9px; animation-delay: 0.4s; }
+        .eq-bars span:nth-child(4) { height: 12px; animation-delay: 0.15s; }
 
         .security-badge-grid {
             position: relative;
-            z-index: 10;
+            z-index: 2;
             display: grid;
             grid-template-columns: repeat(3, 1fr);
-            gap: 1.2rem;
-            padding-top: 2rem;
-            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            gap: 0.9rem;
+            animation: fadeSlideUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.18s both;
         }
 
         .sec-badge-item {
+            background: #FFFFFF;
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 0.85rem 1rem;
             display: flex;
             align-items: center;
-            gap: 0.7rem;
-            color: #CBD5E1;
-            font-size: 0.82rem;
+            gap: 0.6rem;
+            font-size: 0.78rem;
             font-weight: 600;
+            color: var(--text-heading);
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+            transition: transform 0.2s ease, border-color 0.2s ease;
         }
 
-        .sec-badge-item i,
-        .sec-badge-item svg {
+        .sec-badge-item:hover {
+            transform: translateY(-2px);
+            border-color: #FCD34D;
+        }
+
+        .sec-badge-item i {
             color: var(--gold-primary);
-            font-size: 1.15rem;
-            width: 18px;
-            text-align: center;
-            flex-shrink: 0;
+            font-size: 0.95rem;
         }
 
-        /* Right Form Pane */
         .login-form-pane {
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 3rem;
-            background: radial-gradient(circle at 50% 50%, rgba(245, 158, 11, 0.03), transparent 60%), #06070B;
+            padding: 2.5rem;
+            background: var(--bg-canvas);
         }
 
         .login-card-pro {
-            background: var(--bg-card);
-            backdrop-filter: blur(28px);
-            -webkit-backdrop-filter: blur(28px);
-            border: 1px solid var(--border-gold);
-            border-radius: 24px;
             width: 100%;
-            max-width: 440px;
-            padding: 3rem 2.6rem;
-            box-shadow: 0 30px 70px rgba(0, 0, 0, 0.85), 0 0 35px rgba(245, 158, 11, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-        }
-
-        .logo-emblem-box {
-            width: 54px;
-            height: 54px;
-            background: var(--gold-gradient);
-            border-radius: 14px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 2rem;
-            font-weight: 900;
-            color: #0E0800;
-            margin: 0 auto 1.2rem auto;
-            box-shadow: 0 6px 20px rgba(245, 158, 11, 0.35);
+            max-width: 430px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 2.4rem 2.25rem;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+            animation: fadeSlideUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
         }
 
         .input-pro-group {
-            margin-bottom: 1.35rem;
+            margin-bottom: 1.2rem;
         }
 
         .input-pro-group label {
             display: block;
-            font-size: 0.84rem;
-            color: #CBD5E1;
-            margin-bottom: 0.45rem;
-            font-weight: 600;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--text-body);
+            margin-bottom: 0.4rem;
         }
 
         .input-wrapper {
             position: relative;
-            display: flex;
-            align-items: center;
         }
 
-        .input-wrapper i,
-        .input-wrapper svg {
+        .input-wrapper i {
             position: absolute;
-            left: 1rem;
-            width: 18px;
-            text-align: center;
-            font-size: 0.95rem;
-            color: #64748B;
-            pointer-events: none;
-            transition: color 0.2s;
+            left: 0.9rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+            font-size: 0.88rem;
         }
 
-        .input-pro-group input {
+        .input-wrapper input {
             width: 100%;
-            background: rgba(255, 255, 255, 0.035);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 12px;
-            color: white;
-            padding: 0.8rem 1rem 0.8rem 2.8rem;
-            font-size: 0.92rem;
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 9px;
+            padding: 0.7rem 0.9rem 0.7rem 2.5rem;
+            font-size: 0.88rem;
+            color: var(--text-heading);
             outline: none;
-            transition: all 0.22s;
+            transition: border-color 0.15s, box-shadow 0.15s;
         }
 
-        .input-pro-group input:focus {
+        .input-wrapper input:focus {
             border-color: var(--gold-primary);
-            background: rgba(255, 255, 255, 0.06);
-            box-shadow: 0 0 18px rgba(245, 158, 11, 0.22);
-        }
-
-        .input-pro-group input:focus + i,
-        .input-pro-group input:focus ~ i,
-        .input-pro-group input:focus + svg,
-        .input-pro-group input:focus ~ svg {
-            color: var(--gold-primary);
+            box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.14);
         }
 
         .btn-gold-pro {
-            background: var(--gold-gradient);
-            color: #0E0800;
             width: 100%;
-            padding: 0.88rem;
-            border-radius: 12px;
-            font-weight: 800;
-            font-size: 1rem;
+            background: var(--gold-gradient);
+            color: #FFFFFF;
             border: none;
+            border-radius: 10px;
+            padding: 0.82rem 1.2rem;
+            font-size: 0.92rem;
+            font-weight: 700;
             cursor: pointer;
-            display: flex;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 0.6rem;
-            box-shadow: 0 6px 22px rgba(245, 158, 11, 0.35);
-            transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+            gap: 0.5rem;
+            box-shadow: 0 4px 12px rgba(217, 119, 6, 0.25);
+            transition: transform 0.15s, box-shadow 0.15s;
         }
 
         .btn-gold-pro:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 30px rgba(245, 158, 11, 0.55);
-            color: #000;
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(217, 119, 6, 0.35);
         }
 
         .alert-error {
-            background: rgba(239, 68, 68, 0.12);
-            border: 1px solid rgba(239, 68, 68, 0.35);
-            color: #F87171;
-            padding: 0.75rem 1rem;
+            background: #FEF2F2;
+            border: 1px solid #FECACA;
+            color: #B91C1C;
+            padding: 0.75rem 0.95rem;
             border-radius: 10px;
-            font-size: 0.84rem;
-            margin-bottom: 1.3rem;
+            margin-bottom: 1.25rem;
             display: flex;
             align-items: center;
-            gap: 0.5rem;
+            gap: 0.55rem;
+            font-size: 0.82rem;
+            font-weight: 600;
+        }
+
+        @keyframes spinSlow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        @keyframes spinReverse {
+            from { transform: rotate(360deg); }
+            to { transform: rotate(0deg); }
+        }
+
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+
+        @keyframes floatCardA {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-7px); }
+        }
+
+        @keyframes floatCardB {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(7px); }
+        }
+
+        @keyframes eqBounce {
+            0%, 100% { transform: scaleY(0.45); }
+            50% { transform: scaleY(1); }
+        }
+
+        @keyframes pulseLive {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+            70% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+
+        @keyframes fadeSlideUp {
+            from { opacity: 0; transform: translateY(14px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation: none !important;
+                transition: none !important;
+            }
+        }
+
+        @media (max-width: 1120px) {
+            .float-card-top-left { left: -20px; }
+            .float-card-bottom-right { right: -20px; }
+            .float-card-top-right { right: -20px; }
         }
 
         @media (max-width: 960px) {
@@ -314,60 +451,93 @@
     </style>
 </head>
 <body>
-
     <div class="admin-login-layout">
-        <!-- Left Hero Showcase -->
+        <!-- Left Overview & Animated Showcase Pane -->
         <div class="login-visual-pane">
-            <div class="login-visual-bg"></div>
-            <div class="login-visual-overlay"></div>
-
-            <div class="visual-pane-content">
+            <div class="visual-header-block">
                 <div class="brand-pill">
-                    <span class="live-dot" style="width: 7px; height: 7px; background: #10B981; border-radius: 50%;"></span>
-                    <span>આસ્થાવાણી (Aasthavani) પ્રશાસનિક કંટ્રોલ સેન્ટર</span>
+                    <span class="pulse-dot"></span>
+                    <span>Aasthavani Administration Portal</span>
                 </div>
 
-                <h1 class="visual-title">AASTHAVANI<br>ENTERPRISE SUITE</h1>
-                
-                <div class="visual-shloka">
-                    "असतो मा सद्गमय । तमसो मा ज्योतिर्गमय ।"
-                </div>
-
-                <p class="visual-narrative">
-                    લાખો શ્રદ્ધાળુઓ અને ભક્તો માટે અખંડ આધ્યાત્મિક ધારા, અલ્ટ્રા-હાઇ ડેફિનેશન વિડિયો પ્રસારણ અને પવિત્ર ઓડિયો સ્ટ્રીમિંગનું સુરક્ષિત સેન્ટ્રલ કંટ્રોલ પ્લેટફોર્મ.
+                <h1 class="visual-title">AASTHAVANI<br>CONTROL CENTER</h1>
+                <p class="visual-subtitle">
+                    Centralized platform management for devotional audio, video series, live temple darshan streams, user subscriptions, and Razorpay billing operations.
                 </p>
+            </div>
+
+            <!-- Animated Sacred Orbit & Live Platform Cards -->
+            <div class="visual-stage" aria-hidden="true">
+                <div class="mandala-orbit-wrap">
+                    <div class="orbit-ring orbit-ring-outer">
+                        <span class="orbit-dot"></span>
+                    </div>
+                    <div class="orbit-ring orbit-ring-inner"></div>
+
+                    <div class="orbit-center-emblem">
+                        <img src="{{ asset('images/brand/aasthavani-logo-3d.jpg') }}" alt="Aasthavani Emblem">
+                    </div>
+
+                    <div class="float-stat-card float-card-top-left">
+                        <div class="eq-bars">
+                            <span></span><span></span><span></span><span></span>
+                        </div>
+                        <div>
+                            <div style="font-size: 0.76rem; font-weight: 700; color: #0F172A;">Devotional Audio</div>
+                            <div style="font-size: 0.68rem; color: #64748B;">Bhajans · Aarti · Mantras</div>
+                        </div>
+                    </div>
+
+                    <div class="float-stat-card float-card-top-right">
+                        <span class="pulse-dot"></span>
+                        <div>
+                            <div style="font-size: 0.76rem; font-weight: 700; color: #0F172A;">Live Temple Darshan</div>
+                            <div style="font-size: 0.68rem; color: #059669; font-weight: 600;">HLS Stream Ready</div>
+                        </div>
+                    </div>
+
+                    <div class="float-stat-card float-card-bottom-right">
+                        <div style="width: 28px; height: 28px; border-radius: 8px; background: #EFF6FF; color: #2563EB; display: flex; align-items: center; justify-content: center; font-size: 0.82rem;">
+                            <i class="fa-solid fa-crown" style="color: #D97706;"></i>
+                        </div>
+                        <div>
+                            <div style="font-size: 0.76rem; font-weight: 700; color: #0F172A;">VIP Subscriptions</div>
+                            <div style="font-size: 0.68rem; color: #64748B;">Razorpay AutoPay Sync</div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <div class="security-badge-grid">
                 <div class="sec-badge-item">
                     <i class="fa-solid fa-shield-halved"></i>
-                    <span>AES-256 Bit એન્ક્રિપ્શન</span>
+                    <span>RBAC Access Control</span>
                 </div>
                 <div class="sec-badge-item">
                     <i class="fa-solid fa-lock"></i>
-                    <span>Zero-Trust API ગેટવે</span>
+                    <span>Rate-Limited Auth</span>
                 </div>
                 <div class="sec-badge-item">
                     <i class="fa-solid fa-database"></i>
-                    <span>અખંડ ઓડિટ ટ્રેઈલ</span>
+                    <span>Full Audit Trail</span>
                 </div>
             </div>
         </div>
 
-        <!-- Right Authentication Panel -->
+        <!-- Right Login Form -->
         <div class="login-form-pane">
             <div class="login-card-pro">
-                <div style="text-align: center; margin-bottom: 2rem;">
-                    <img src="{{ asset('images/brand/aasthavani-logo-3d.jpg') }}" alt="Aasthavani 3D Logo" style="height: 68px; width: auto; border-radius: 14px; object-fit: cover; margin: 0 auto 1.1rem auto; display: block; box-shadow: 0 8px 26px rgba(245, 158, 11, 0.35); border: 1px solid rgba(245, 158, 11, 0.35);">
-                    <h2 style="font-family: var(--font-heading, 'Manrope', sans-serif); font-size: 1.45rem; font-weight: 800; color: white;">એડમિન લૉગિન</h2>
-                    <p style="font-size: 0.72rem; color: var(--gold-primary); letter-spacing: 2px; font-weight: 700; margin-top: 0.3rem;">
-                        Admin Verification Portal
+                <div style="text-align: center; margin-bottom: 1.8rem;">
+                    <img src="{{ asset('images/brand/aasthavani-logo-3d.jpg') }}" alt="Aasthavani Logo" style="height: 64px; width: auto; border-radius: 14px; object-fit: cover; margin: 0 auto 1rem auto; display: block; box-shadow: 0 6px 18px rgba(217, 119, 6, 0.22); border: 1px solid #FDE68A;">
+                    <h2 style="font-size: 1.4rem; font-weight: 800; color: var(--text-heading);">Admin Sign In</h2>
+                    <p style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.25rem;">
+                        Sign in with your authorized administrator credentials
                     </p>
                 </div>
 
                 @if(session('error'))
                     <div class="alert-error">
-                        <i class="fa-solid fa-triangle-exclamation" style="font-size: 1rem; flex-shrink: 0; color: #EF4444;"></i>
+                        <i class="fa-solid fa-triangle-exclamation"></i>
                         <span>{{ session('error') }}</span>
                     </div>
                 @endif
@@ -375,38 +545,38 @@
                 <form action="{{ route('admin.login.post') }}" method="POST" id="adminLoginForm">
                     @csrf
                     <div class="input-pro-group">
-                        <label for="adminEmail">એડમિન ઈમેલ અથવા ફોન નંબર</label>
+                        <label for="adminEmail">Admin Email or Phone Number</label>
                         <div class="input-wrapper">
-                            <input type="text" id="adminEmail" name="email_or_phone" value="{{ old('email_or_phone') }}" required placeholder="તમારો અધિકૃત ઈમેલ અથવા ફોન દાખલ કરો" autocomplete="username">
+                            <input type="text" id="adminEmail" name="email_or_phone" value="{{ old('email_or_phone') }}" required placeholder="admin@aasthavani.com" autocomplete="username">
                             <i class="fa-solid fa-envelope"></i>
                         </div>
                     </div>
 
                     <div class="input-pro-group">
-                        <label for="adminPassword">સુરક્ષિત પાસવર્ડ (Password)</label>
+                        <label for="adminPassword">Password</label>
                         <div class="input-wrapper">
                             <input type="password" id="adminPassword" name="password" value="" required placeholder="••••••••" autocomplete="current-password">
                             <i class="fa-solid fa-key"></i>
                         </div>
                     </div>
 
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.6rem; font-size: 0.82rem; color: #94A3B8;">
-                        <label style="display: flex; align-items: center; gap: 0.45rem; cursor: pointer;">
-                            <input type="checkbox" name="remember" checked style="accent-color: var(--gold-primary);">
-                            <span>સેશન યાદ રાખો (Remember)</span>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; font-size: 0.82rem; color: var(--text-muted);">
+                        <label style="display: flex; align-items: center; gap: 0.45rem; cursor: pointer; color: var(--text-body);">
+                            <input type="checkbox" name="remember" style="accent-color: var(--gold-primary);">
+                            <span>Remember session</span>
                         </label>
-                        <span style="color: #64748B; font-size: 0.76rem;">SSL એન્ક્રિપ્ટેડ</span>
+                        <span style="font-size: 0.76rem;">SSL Secured</span>
                     </div>
 
                     <button type="submit" class="btn-gold-pro">
-                        <i class="fa-solid fa-shield-halved" style="font-size: 1.05rem;"></i>
-                        સુરક્ષિત એડમિન પ્રવેશ (Login)
+                        <i class="fa-solid fa-shield-halved"></i>
+                        Sign In to Control Center
                     </button>
                 </form>
 
-                <div style="text-align: center; margin-top: 1.8rem; font-size: 0.78rem; color: #64748B; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 1.1rem; display: flex; align-items: center; justify-content: center; gap: 0.45rem;">
+                <div style="text-align: center; margin-top: 1.6rem; font-size: 0.76rem; color: var(--text-muted); border-top: 1px solid var(--border-subtle); padding-top: 1rem; display: flex; align-items: center; justify-content: center; gap: 0.45rem;">
                     <i class="fa-solid fa-shield-halved" style="color: var(--gold-primary);"></i>
-                    <span>ફક્ત અધિકૃત પ્રશાસક કર્મચારીઓ માટે સુરક્ષિત પ્રવેશ પોર્ટલ</span>
+                    <span>Authorized staff access only</span>
                 </div>
             </div>
         </div>

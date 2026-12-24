@@ -149,32 +149,29 @@ class PureGujaratiContentSeeder extends Seeder
             }
         }
 
-        // 4. Plans - Pure Gujarati descriptions & badges
-        $plansMap = [
-            'free-trial' => [
-                'name' => '૭-દિવસીય નિઃશુલ્ક ટ્રાયલ',
-                'description' => '૭ દિવસ સુધી તમામ 4K વિડિયો કથાઓ અને પાવન ભજનો કોઈ પણ જાહેરાત વિના સંપૂર્ણ ફ્રી માણો',
-                'badge' => '૭ દિવસ નિઃશુલ્ક',
-            ],
-            'monthly-premium' => [
-                'name' => 'માસિક ભક્તિ પાસ',
-                'description' => '૨ ડિવાઇસ પર અવિરત 1080p સ્ટ્રીમિંગ અને તમામ કથાઓનું અમર્યાદિત શ્રવણ',
-                'badge' => 'લોકપ્રિય માસિક',
-            ],
-            'quarterly-premium' => [
-                'name' => 'ત્રિમાસિક દિવ્ય સદસ્યતા (૩ મહિના)',
-                'description' => '૩ મહિના સુધી શ્રેષ્ઠ બચત સાથે ૩ સ્ક્રીન પર એકસાથે જાહેરાત-મુક્ત ભક્તિ દર્શન',
-                'badge' => 'સૌથી વધુ પસંદગી',
-            ],
-            'annual-vip' => [
-                'name' => 'વાર્ષિક VIP પરમ સદસ્યતા (૧ વર્ષ)',
-                'description' => 'સંપૂર્ણ પરિવાર માટે ૪ સ્ક્રીન પર હાઈએસ્ટ ક્વોલિટી ડોલ્બી ઓડિયો અને 4K અલ્ટ્રા એચડી દર્શન (૩૩% બચત)',
-                'badge' => 'સર્વોત્તમ બચત (33% OFF)',
-            ],
-        ];
+        // 4. Unified Single VIP Plan (₹3 1-Day Trial -> ₹699 / 3 Months)
+        Plan::where('slug', '!=', 'bhakti-vip')->update(['is_active' => false]);
 
-        foreach ($plansMap as $slug => $pData) {
-            Plan::where('slug', $slug)->update($pData);
-        }
+        // F-07 FIX: Unified pricing — ₹5 trial / ₹599 monthly.
+        Plan::updateOrCreate(
+            ['slug' => 'bhakti-vip'],
+            [
+                'name'                => 'Aasthavani VIP Membership',
+                'description'         => '1 day VIP trial at ₹5, then ₹599 every month — 4 devices, ad-free HD streaming.',
+                'price'               => 599.00,
+                'trial_price'         => 5.00,
+                'currency'            => 'INR',
+                'billing_interval'    => 'monthly',
+                'duration_days'       => 30,
+                'trial_duration_days' => 1,
+                'has_audio_access'    => true,
+                'has_video_access'    => true,
+                'has_download'        => true,
+                'max_devices'         => 4,
+                'is_active'           => true,
+                'display_order'       => 1,
+                'badge'               => '₹5 Trial',
+            ]
+        );
     }
 }
