@@ -35,7 +35,7 @@
                 @endphp
                 <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow-sm);">
                     <a href="{{ route('admin.live_streams.show', $s->id) }}" style="display: block; position: relative; aspect-ratio: 16/9; background: var(--bg-subtle); overflow: hidden; text-decoration: none;">
-                        <img src="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl($s->thumbnail, 'images/art/ram-ayodhya.jpg') }}"
+                        <img src="{{ \App\Support\MediaUrl::resolve($s->thumbnail, 'images/art/ram-ayodhya.jpg') }}"
                              alt="{{ $s->temple_name }}"
                              style="width: 100%; height: 100%; object-fit: cover; display: block;">
                         <div style="position: absolute; top: 0.65rem; left: 0.65rem;">

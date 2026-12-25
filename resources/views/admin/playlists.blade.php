@@ -35,7 +35,7 @@
                 @forelse($playlists as $pl)
                     <tr>
                         <td>
-                            <img src="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl($pl->cover_image, 'images/art/vedic-meditation.jpg') }}"
+                            <img src="{{ \App\Support\MediaUrl::resolve($pl->cover_image, 'images/art/vedic-meditation.jpg') }}"
                                  alt="{{ $pl->title }}"
                                  style="width:46px;height:46px;border-radius:8px;object-fit:cover;border:1px solid var(--border-subtle);">
                         </td>

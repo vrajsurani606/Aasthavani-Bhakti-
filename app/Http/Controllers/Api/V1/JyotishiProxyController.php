@@ -9,9 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class JyotishiProxyController extends Controller
 {
-    public function __construct(private readonly JyotishiProxyService $proxy)
-    {
-    }
+    public function __construct(private readonly JyotishiProxyService $proxy) {}
 
     /**
      * POST /api/v1/astrology/panchang -> /astrology/panchang

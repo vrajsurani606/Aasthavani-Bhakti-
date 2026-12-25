@@ -35,7 +35,7 @@
                 @forelse($albums as $album)
                     <tr>
                         <td>
-                            <img src="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl($album->thumbnail, 'images/art/krishna-flute.jpg') }}"
+                            <img src="{{ \App\Support\MediaUrl::resolve($album->thumbnail, 'images/art/krishna-flute.jpg') }}"
                                  alt="{{ $album->title }}"
                                  style="width:46px;height:46px;border-radius:8px;object-fit:cover;border:1px solid var(--border-subtle);">
                         </td>

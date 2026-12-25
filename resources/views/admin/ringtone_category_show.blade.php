@@ -12,7 +12,7 @@
             </a>
             <div style="width: 60px; height: 60px; border-radius: 50%; overflow: hidden; background: var(--bg-subtle); border: 1px solid var(--border-subtle); flex-shrink: 0;">
                 @if($category->thumbnail_url)
-                    <img src="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl($category->thumbnail_url) }}"
+                    <img src="{{ \App\Support\MediaUrl::resolve($category->thumbnail_url) }}"
                          alt="{{ $category->name_en }}"
                          style="width: 100%; height: 100%; object-fit: cover; display: block;">
                 @else
@@ -62,7 +62,7 @@
                 @forelse($ringtones as $r)
                     <tr>
                         <td>
-                            <img src="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl($r->thumbnail_url ?: $category->thumbnail_url, 'images/art/aarti-thali.jpg') }}"
+                            <img src="{{ \App\Support\MediaUrl::resolve($r->thumbnail_url ?: $category->thumbnail_url, 'images/art/aarti-thali.jpg') }}"
                                  alt="{{ $r->title_en }}"
                                  style="width: 42px; height: 42px; border-radius: 50%; object-fit: cover; border: 1px solid var(--border-subtle);">
                         </td>
@@ -79,7 +79,7 @@
                             <span style="font-size: 0.72rem; color: var(--text-muted); margin-left: 0.35rem;">{{ $r->duration_seconds }}s</span>
                         </td>
                         <td>
-                            <audio src="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl($r->audio_url) }}" controls preload="none" style="height: 30px; max-width: 220px;"></audio>
+                            <audio src="{{ \App\Support\MediaUrl::resolve($r->audio_url) }}" controls preload="none" style="height: 30px; max-width: 220px;"></audio>
                         </td>
                         <td>
                             <span class="status-pill {{ $r->is_active ? 'status-active' : 'status-danger' }}">

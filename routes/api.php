@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\DeviceNotificationController;
 use App\Http\Controllers\Api\V1\EngagementController;
 use App\Http\Controllers\Api\V1\ExploreController;
 use App\Http\Controllers\Api\V1\JyotishiProxyController;
+use App\Http\Controllers\Api\V1\LegalComplianceController;
 use App\Http\Controllers\Api\V1\PanchangController;
 use App\Http\Controllers\Api\V1\PlaybackController;
 use App\Http\Controllers\Api\V1\ProfileController;
@@ -91,6 +92,24 @@ Route::prefix('v1')->group(function () {
     Route::get('/footer', [DeviceNotificationController::class, 'footerInfo'])->middleware('throttle:60,1');
     Route::get('/support', [DeviceNotificationController::class, 'supportInfo'])->middleware('throttle:60,1');
     Route::post('/support', [DeviceNotificationController::class, 'submitSupport'])->middleware('throttle:10,1');
+
+    // Legal Pages & Grievance Info (Public)
+    Route::middleware('throttle:60,1')->group(function () {
+        Route::get('/legal-pages', [LegalComplianceController::class, 'pages']);
+        Route::get('/legal-pages/{slug}', [LegalComplianceController::class, 'page']);
+        Route::get('/grievance-info', [LegalComplianceController::class, 'grievanceInfo']);
+    });
+
+    // Grievance Redressal & Admin Compliance Report (Authenticated)
+    Route::middleware(['auth:sanctum', 'throttle:20,1'])->group(function () {
+        Route::post('/grievances', [LegalComplianceController::class, 'submitGrievance']);
+        Route::get('/grievances', [LegalComplianceController::class, 'myGrievances']);
+        Route::get('/grievances/{reference}', [LegalComplianceController::class, 'grievanceDetail']);
+        Route::post('/grievances/{reference}/reply', [LegalComplianceController::class, 'replyGrievance']);
+        Route::post('/grievances/{reference}/review', [LegalComplianceController::class, 'requestReview']);
+        Route::get('/grievances/{reference}/attachment', [LegalComplianceController::class, 'downloadAttachment']);
+        Route::get('/admin/compliance-report', [LegalComplianceController::class, 'complianceReport']);
+    });
     Route::post('/feedback', [EngagementController::class, 'submitFeedback'])->middleware('throttle:15,1');
     Route::post('/app-rating', [EngagementController::class, 'submitFeedback'])->middleware('throttle:15,1');
 

@@ -23,7 +23,7 @@ class JyotishiProxyService
             ], 503);
         }
 
-        $targetUrl = $baseUrl . '/' . ltrim($upstreamPath, '/');
+        $targetUrl = $baseUrl.'/'.ltrim($upstreamPath, '/');
 
         // Forward only safe, non-sensitive headers; never forward client Authorization blindly
         $headers = [
@@ -51,8 +51,8 @@ class JyotishiProxyService
                 $upstreamResponse = $client->get($targetUrl, $request->query());
             } elseif ($upperMethod === 'POST') {
                 $query = $request->query();
-                if (!empty($query)) {
-                    $targetUrl .= (str_contains($targetUrl, '?') ? '&' : '?') . http_build_query($query);
+                if (! empty($query)) {
+                    $targetUrl .= (str_contains($targetUrl, '?') ? '&' : '?').http_build_query($query);
                 }
                 $jsonPayload = $request->isJson() ? $request->json()->all() : $request->post();
                 $upstreamResponse = $client->asJson()->post($targetUrl, $jsonPayload);
@@ -97,7 +97,7 @@ class JyotishiProxyService
         }
 
         $contentType = (string) ($upstreamResponse->header('Content-Type') ?: 'application/json');
-        if (!str_contains(strtolower($contentType), 'json')) {
+        if (! str_contains(strtolower($contentType), 'json')) {
             return response()->json([
                 'success' => false,
                 'message' => 'Invalid non-JSON response received from upstream astrology service.',

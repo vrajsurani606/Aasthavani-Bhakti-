@@ -11,7 +11,7 @@
                 <i class="fa-solid fa-arrow-left"></i> Temples
             </a>
             <div style="width: 64px; height: 64px; border-radius: 12px; overflow: hidden; border: 1px solid var(--border-subtle); flex-shrink: 0;">
-                <img src="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl($stream->thumbnail, 'images/art/ram-ayodhya.jpg') }}"
+                <img src="{{ \App\Support\MediaUrl::resolve($stream->thumbnail, 'images/art/ram-ayodhya.jpg') }}"
                      alt="{{ $stream->temple_name }}"
                      style="width: 100%; height: 100%; object-fit: cover; display: block;">
             </div>

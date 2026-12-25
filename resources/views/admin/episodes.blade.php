@@ -143,7 +143,7 @@
                                 </button>
 
                                 @if($ep->video_url)
-                                <a href="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl($ep->video_url) }}" target="_blank" class="action-btn action-btn-play" title="{{ __('Watch') }}">
+                                <a href="{{ \App\Support\MediaUrl::resolve($ep->video_url) }}" target="_blank" class="action-btn action-btn-play" title="{{ __('Watch') }}">
                                     <i class="fa-solid fa-play"></i>
                                 </a>
                                 @endif

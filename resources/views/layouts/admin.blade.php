@@ -1437,6 +1437,45 @@
                 </a>
             </li>
 
+            <!-- Legal & Compliance Group -->
+            <div class="menu-category-title" style="margin-top: 0.4rem;">
+                <span>Legal &amp; Compliance</span>
+            </div>
+
+            <li class="admin-nav-item {{ request()->routeIs('admin.legal_pages') ? 'active' : '' }}">
+                <a href="{{ route('admin.legal_pages') }}" class="admin-nav-link">
+                    <i class="fa-solid fa-building-shield"></i> Legal Identity
+                </a>
+            </li>
+            @foreach([
+                'about-us' => ['About Us', 'fa-circle-info'],
+                'privacy-policy' => ['Privacy Policy', 'fa-user-shield'],
+                'terms-conditions' => ['Terms & Conditions', 'fa-scale-balanced'],
+                'refund-policy' => ['Refund Policy', 'fa-hand-holding-dollar'],
+                'cancellation-policy' => ['Cancellation Policy', 'fa-ban'],
+                'delivery-policy' => ['Delivery Policy', 'fa-bolt'],
+                'subscription-terms' => ['Subscription Terms', 'fa-repeat'],
+                'grievance-redressal' => ['Grievance Redressal', 'fa-gavel'],
+                'contact-us' => ['Contact Us', 'fa-envelope'],
+                'cookie-policy' => ['Cookie Policy', 'fa-cookie-bite'],
+            ] as $legalSlug => [$legalLabel, $legalIcon])
+                <li class="admin-nav-item {{ request()->is('admin/legal-pages/' . $legalSlug) ? 'active' : '' }}">
+                    <a href="{{ route('admin.legal_pages.show', $legalSlug) }}" class="admin-nav-link">
+                        <i class="fa-solid {{ $legalIcon }}"></i> {{ $legalLabel }}
+                    </a>
+                </li>
+            @endforeach
+            <li class="admin-nav-item {{ request()->routeIs('admin.grievances*') ? 'active' : '' }}">
+                <a href="{{ route('admin.grievances') }}" class="admin-nav-link">
+                    <i class="fa-solid fa-inbox"></i> Grievances Queue
+                </a>
+            </li>
+            <li class="admin-nav-item {{ request()->routeIs('admin.compliance_report*') ? 'active' : '' }}">
+                <a href="{{ route('admin.compliance_report') }}" class="admin-nav-link">
+                    <i class="fa-solid fa-file-shield"></i> Compliance Report
+                </a>
+            </li>
+
             <!-- System Group -->
             <div class="menu-category-title" style="margin-top: 0.4rem;">
                 <span>{{ __('System & Security') }}</span>
@@ -1519,7 +1558,7 @@
                 </a>
 
                 <div class="admin-avatar-pill">
-                    <img src="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl(Auth::user()->avatar, 'images/art/artist-male.jpg') }}" alt="Admin Avatar" class="admin-avatar-img">
+                    <img src="{{ \App\Support\MediaUrl::resolve(Auth::user()->avatar, 'images/art/artist-male.jpg') }}" alt="Admin Avatar" class="admin-avatar-img">
                     <div style="text-align: left;">
                         <div style="font-size: 0.8rem; font-weight: 800; color: var(--text-heading); line-height: 1.1;">{{ Auth::user()->name ?? 'Swami Mahant' }}</div>
                         <div style="font-size: 0.62rem; color: var(--gold-primary); text-transform: uppercase; font-weight: 700; letter-spacing: 0.4px;">

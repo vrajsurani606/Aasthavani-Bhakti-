@@ -292,34 +292,11 @@
                         </h4>
                     </div>
                     <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
-                        <a href="{{ route('client.about') }}" target="_blank" class="btn-outline-sm" style="font-size: 0.74rem;">
-                            <i class="fa-solid fa-arrow-up-right-from-square"></i> View About Us
-                        </a>
-                        <a href="{{ route('client.privacy') }}" target="_blank" class="btn-outline-sm" style="font-size: 0.74rem;">
-                            <i class="fa-solid fa-arrow-up-right-from-square"></i> View Privacy Policy
-                        </a>
-                        <a href="{{ route('client.terms') }}" target="_blank" class="btn-outline-sm" style="font-size: 0.74rem;">
-                            <i class="fa-solid fa-arrow-up-right-from-square"></i> View User Agreement
-                        </a>
-                        <a href="{{ route('client.refund') }}" target="_blank" class="btn-outline-sm" style="font-size: 0.74rem;">
-                            <i class="fa-solid fa-arrow-up-right-from-square"></i> View Refund Policy
-                        </a>
-                        <a href="{{ route('client.cancellation') }}" target="_blank" class="btn-outline-sm" style="font-size: 0.74rem;">
-                            <i class="fa-solid fa-arrow-up-right-from-square"></i> Cancellation
-                        </a>
-                        <a href="{{ route('client.delivery') }}" target="_blank" class="btn-outline-sm" style="font-size: 0.74rem;">
-                            <i class="fa-solid fa-arrow-up-right-from-square"></i> Delivery
-                        </a>
-                        <a href="{{ route('client.subscription_terms') }}" target="_blank" class="btn-outline-sm" style="font-size: 0.74rem;">
-                            <i class="fa-solid fa-arrow-up-right-from-square"></i> AutoPay Terms
-                        </a>
-                        <a href="{{ route('client.grievance') }}" target="_blank" class="btn-outline-sm" style="font-size: 0.74rem;">
-                            <i class="fa-solid fa-arrow-up-right-from-square"></i> Grievance
+                        <a href="{{ route('admin.legal_pages') }}" class="btn-outline-sm" style="font-size: 0.74rem;">
+                            <i class="fa-solid fa-scale-balanced"></i> Manage Legal Pages &amp; API CMS
                         </a>
                     </div>
                 </div>
-
-                @php $legalCtrl = app(\App\Http\Controllers\Client\LegalController::class); @endphp
 
                 <!-- 0. About Us -->
                 <div style="margin-bottom: 1.5rem;">
@@ -327,7 +304,7 @@
                         <i class="fa-solid fa-building" style="color: var(--gold-primary); margin-right: 0.3rem;"></i>
                         About Us — PARTH INFOTECH
                     </label>
-                    <textarea name="about_us" rows="5" class="admin-control" placeholder="Enter About Us content...">{{ $settings['about_us'] ?? $legalCtrl->defaultAboutUs() }}</textarea>
+                    <textarea name="about_us" rows="5" class="admin-control" placeholder="Enter About Us content...">{{ $settings['about_us'] ?? '' }}</textarea>
                 </div>
 
                 <!-- 1. Privacy Policy -->
@@ -336,7 +313,7 @@
                         <i class="fa-solid fa-user-shield" style="color: var(--gold-primary); margin-right: 0.3rem;"></i>
                         Privacy Policy
                     </label>
-                    <textarea name="privacy_policy" rows="6" class="admin-control" placeholder="Enter full Privacy Policy content...">{{ $settings['privacy_policy'] ?? $legalCtrl->defaultPrivacyPolicy() }}</textarea>
+                    <textarea name="privacy_policy" rows="6" class="admin-control" placeholder="Enter full Privacy Policy content...">{{ $settings['privacy_policy'] ?? '' }}</textarea>
                 </div>
 
                 <!-- 2. Terms and Conditions / User Agreement -->
@@ -345,7 +322,7 @@
                         <i class="fa-solid fa-scale-balanced" style="color: var(--gold-primary); margin-right: 0.3rem;"></i>
                         User Agreement &amp; Terms
                     </label>
-                    <textarea name="terms_conditions" rows="6" class="admin-control" placeholder="Enter full Terms & Conditions content...">{{ $settings['terms_conditions'] ?? $legalCtrl->defaultUserAgreement() }}</textarea>
+                    <textarea name="terms_conditions" rows="6" class="admin-control" placeholder="Enter full Terms & Conditions content...">{{ $settings['terms_conditions'] ?? '' }}</textarea>
                 </div>
 
                 <!-- 3. Refund & Cancellation Policy -->
@@ -354,7 +331,7 @@
                         <i class="fa-solid fa-hand-holding-dollar" style="color: #059669; margin-right: 0.3rem;"></i>
                         Refund Policy
                     </label>
-                    <textarea name="refund_policy" rows="6" class="admin-control" placeholder="Enter full Refund Policy content...">{{ $settings['refund_policy'] ?? $legalCtrl->defaultRefundPolicy() }}</textarea>
+                    <textarea name="refund_policy" rows="6" class="admin-control" placeholder="Enter full Refund Policy content...">{{ $settings['refund_policy'] ?? '' }}</textarea>
                 </div>
 
                 <!-- 4. Cancellation Policy -->
@@ -363,7 +340,7 @@
                         <i class="fa-solid fa-ban" style="color: #DC2626; margin-right: 0.3rem;"></i>
                         Cancellation Policy
                     </label>
-                    <textarea name="cancellation_policy" rows="5" class="admin-control" placeholder="Enter Cancellation Policy...">{{ $settings['cancellation_policy'] ?? $legalCtrl->defaultCancellationPolicy() }}</textarea>
+                    <textarea name="cancellation_policy" rows="5" class="admin-control" placeholder="Enter Cancellation Policy...">{{ $settings['cancellation_policy'] ?? '' }}</textarea>
                 </div>
 
                 <!-- 5. Digital Delivery Policy -->
@@ -372,7 +349,7 @@
                         <i class="fa-solid fa-bolt" style="color: #2563EB; margin-right: 0.3rem;"></i>
                         Digital Service Delivery Policy
                     </label>
-                    <textarea name="delivery_policy" rows="5" class="admin-control" placeholder="Enter Digital Delivery Policy...">{{ $settings['delivery_policy'] ?? $legalCtrl->defaultDeliveryPolicy() }}</textarea>
+                    <textarea name="delivery_policy" rows="5" class="admin-control" placeholder="Enter Digital Delivery Policy...">{{ $settings['delivery_policy'] ?? '' }}</textarea>
                 </div>
 
                 <!-- 6. Subscription & AutoPay Terms -->
@@ -381,7 +358,7 @@
                         <i class="fa-solid fa-repeat" style="color: var(--gold-primary); margin-right: 0.3rem;"></i>
                         Subscription &amp; AutoPay Terms
                     </label>
-                    <textarea name="subscription_terms" rows="5" class="admin-control" placeholder="Enter AutoPay Mandate Terms...">{{ $settings['subscription_terms'] ?? $legalCtrl->defaultSubscriptionTerms() }}</textarea>
+                    <textarea name="subscription_terms" rows="5" class="admin-control" placeholder="Enter AutoPay Mandate Terms...">{{ $settings['subscription_terms'] ?? '' }}</textarea>
                 </div>
 
                 <!-- 7. Grievance Redressal -->
@@ -390,7 +367,7 @@
                         <i class="fa-solid fa-gavel" style="color: var(--gold-primary); margin-right: 0.3rem;"></i>
                         Grievance Redressal
                     </label>
-                    <textarea name="grievance_redressal" rows="5" class="admin-control" placeholder="Enter Grievance Officer & Redressal details...">{{ $settings['grievance_redressal'] ?? $legalCtrl->defaultGrievanceRedressal() }}</textarea>
+                    <textarea name="grievance_redressal" rows="5" class="admin-control" placeholder="Enter Grievance Officer & Redressal details...">{{ $settings['grievance_redressal'] ?? '' }}</textarea>
                 </div>
             </div>
 

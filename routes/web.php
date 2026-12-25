@@ -4,8 +4,6 @@ use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminCatalogController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminMediaController;
-use App\Http\Controllers\Client\ClientPortalController;
-use App\Http\Controllers\Client\LegalController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -61,32 +59,11 @@ Route::get('/robots.txt', [\App\Http\Controllers\SeoController::class, 'robots']
 Route::get('/llms.txt', [\App\Http\Controllers\SeoController::class, 'llms'])->middleware('throttle:30,1')->name('seo.llms');
 Route::get('/llms-full.txt', [\App\Http\Controllers\SeoController::class, 'llmsFull'])->middleware('throttle:20,1')->name('seo.llms_full');
 
-// --- 1. Root Redirect (Admin-Only Control Center, Web Frontend Removed) ---
-Route::get('/', function () {
-    if (\Illuminate\Support\Facades\Auth::check() && in_array(\Illuminate\Support\Facades\Auth::user()->role, ['super_admin', 'content_manager', 'support', 'finance'], true)) {
-        return redirect()->route('admin.dashboard');
-    }
-    return redirect()->route('admin.login');
-})->name('client.home');
+// --- 1. Root Domain -> Admin Login (or Dashboard if already authenticated) ---
+Route::get('/', [AdminAuthController::class, 'showLogin'])->name('client.home');
 
 Route::get('/thank-you', [\App\Http\Controllers\Client\ThankYouController::class, 'show'])->name('client.thank_you');
 Route::get('/payment/thank-you', [\App\Http\Controllers\Client\ThankYouController::class, 'show'])->name('payment.thank_you');
-
-// --- Dynamic Legal & Policies Pages (Payment Gateway & Store Compliance) ---
-Route::get('/about', [LegalController::class, 'about'])->name('client.about.short');
-Route::get('/about-us', [LegalController::class, 'about'])->name('client.about');
-Route::get('/contact', [LegalController::class, 'contact'])->name('client.contact.short');
-Route::get('/contact-us', [LegalController::class, 'contact'])->name('client.contact');
-Route::post('/contact-us', [LegalController::class, 'submitContact'])->middleware('throttle:10,1')->name('client.contact.submit');
-Route::get('/privacy-policy', [LegalController::class, 'privacy'])->name('client.privacy');
-Route::get('/terms', [LegalController::class, 'terms'])->name('client.terms.short');
-Route::get('/terms-and-conditions', [LegalController::class, 'terms'])->name('client.terms');
-Route::get('/user-agreement', [LegalController::class, 'terms'])->name('client.user_agreement');
-Route::get('/refund-policy', [LegalController::class, 'refund'])->name('client.refund');
-Route::get('/cancellation-policy', [LegalController::class, 'cancellation'])->name('client.cancellation');
-Route::get('/delivery-policy', [LegalController::class, 'delivery'])->name('client.delivery');
-Route::get('/subscription-terms', [LegalController::class, 'subscriptionTerms'])->name('client.subscription_terms');
-Route::get('/grievance-redressal', [LegalController::class, 'grievance'])->name('client.grievance');
 
 // --- 2. Admin Authentication & 2FA Routes ---
 Route::get('/login', [AdminAuthController::class, 'showLogin'])->name('login');
@@ -213,10 +190,27 @@ Route::prefix('admin')->group(function () {
             Route::post('/webhooks/simulate', [AdminDashboardController::class, 'simulateWebhook'])->name('admin.webhooks.simulate');
         });
 
-        // Support Tickets Queue (super_admin & support)
+        // Support Tickets, Legal Pages, Grievances & Compliance Report (super_admin & support)
         Route::middleware('admin.role:super_admin,support')->group(function () {
             Route::get('/support-tickets', [AdminDashboardController::class, 'supportTickets'])->name('admin.support_tickets');
             Route::post('/support-tickets/{id}', [AdminDashboardController::class, 'updateSupportTicket'])->name('admin.support_tickets.update');
+
+            Route::get('/legal-pages', [\App\Http\Controllers\Admin\AdminLegalComplianceController::class, 'legalPages'])->name('admin.legal_pages');
+            Route::get('/legal-pages/{slug}', [\App\Http\Controllers\Admin\AdminLegalComplianceController::class, 'showLegalPage'])->name('admin.legal_pages.show');
+            Route::post('/legal-pages/{id}', [\App\Http\Controllers\Admin\AdminLegalComplianceController::class, 'updateLegalPage'])->whereNumber('id')->name('admin.legal_pages.update');
+            Route::post('/legal-pages/{id}/toggle', [\App\Http\Controllers\Admin\AdminLegalComplianceController::class, 'toggleLegalPageStatus'])->whereNumber('id')->name('admin.legal_pages.toggle');
+            Route::post('/legal-settings', [\App\Http\Controllers\Admin\AdminLegalComplianceController::class, 'updateLegalSettings'])->name('admin.legal_settings.update');
+
+            Route::get('/grievances', [\App\Http\Controllers\Admin\AdminLegalComplianceController::class, 'grievances'])->name('admin.grievances');
+            Route::get('/grievances/{id}', [\App\Http\Controllers\Admin\AdminLegalComplianceController::class, 'grievanceDetail'])->whereNumber('id')->name('admin.grievances.show');
+            Route::post('/grievances/{id}', [\App\Http\Controllers\Admin\AdminLegalComplianceController::class, 'updateGrievance'])->whereNumber('id')->name('admin.grievances.update');
+            Route::get('/grievances/{id}/attachment', [\App\Http\Controllers\Admin\AdminLegalComplianceController::class, 'downloadAttachment'])->whereNumber('id')->name('admin.grievances.attachment');
+
+            Route::get('/compliance-report', [\App\Http\Controllers\Admin\AdminLegalComplianceController::class, 'complianceReport'])->name('admin.compliance_report');
+            Route::get('/compliance-report/export-csv', [\App\Http\Controllers\Admin\AdminLegalComplianceController::class, 'exportComplianceCsv'])->name('admin.compliance_report.csv');
+            Route::post('/compliance-orders', [\App\Http\Controllers\Admin\AdminLegalComplianceController::class, 'storeComplianceOrder'])->name('admin.compliance_orders.store');
+            Route::post('/compliance-orders/{id}', [\App\Http\Controllers\Admin\AdminLegalComplianceController::class, 'updateComplianceOrder'])->whereNumber('id')->name('admin.compliance_orders.update');
+            Route::delete('/compliance-orders/{id}', [\App\Http\Controllers\Admin\AdminLegalComplianceController::class, 'deleteComplianceOrder'])->whereNumber('id')->name('admin.compliance_orders.delete');
         });
 
         // Settings & Audit Logs (super_admin only)

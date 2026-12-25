@@ -37,7 +37,7 @@
                 <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow-sm); transition: transform 0.18s ease, box-shadow 0.18s ease;">
                     <a href="{{ route('admin.wallpapers.categories.show', $cat->id) }}" style="display: block; position: relative; aspect-ratio: 16/10; background: var(--bg-subtle); overflow: hidden; text-decoration: none;">
                         @if($cat->icon_url)
-                            <img src="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl($cat->icon_url) }}"
+                            <img src="{{ \App\Support\MediaUrl::resolve($cat->icon_url) }}"
                                  alt="{{ $cat->name_en }}"
                                  style="width: 100%; height: 100%; object-fit: cover; display: block;">
                         @else

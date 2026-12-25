@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Http\Controllers\Client\ClientPortalController;
+use App\Support\MediaUrl;
 use App\Http\Controllers\Controller;
 use App\Models\Artist;
 use App\Models\AudioAlbum;
@@ -37,10 +37,10 @@ class ContentController extends Controller
         } elseif ($ep->is_premium) {
             $ep->setAttribute('video_url', $this->cryptoService->generateSignedStreamUrl('episode', $ep->id, $user?->id, 30));
         } elseif ($ep->video_url) {
-            $ep->setAttribute('video_url', ClientPortalController::mediaUrl($ep->video_url));
+            $ep->setAttribute('video_url', MediaUrl::resolve($ep->video_url));
         }
         if ($ep->thumbnail) {
-            $ep->setAttribute('thumbnail', ClientPortalController::mediaUrl($ep->thumbnail, 'images/art/ram-ayodhya.jpg'));
+            $ep->setAttribute('thumbnail', MediaUrl::resolve($ep->thumbnail, 'images/art/ram-ayodhya.jpg'));
         }
         return $ep;
     }
@@ -54,10 +54,10 @@ class ContentController extends Controller
         } elseif ($track->is_premium) {
             $track->setAttribute('audio_url', $this->cryptoService->generateSignedStreamUrl('audio', $track->id, $user?->id, 30));
         } elseif ($track->audio_url) {
-            $track->setAttribute('audio_url', ClientPortalController::mediaUrl($track->audio_url));
+            $track->setAttribute('audio_url', MediaUrl::resolve($track->audio_url));
         }
         if ($track->thumbnail) {
-            $track->setAttribute('thumbnail', ClientPortalController::mediaUrl($track->thumbnail, 'images/art/aarti-thali.jpg'));
+            $track->setAttribute('thumbnail', MediaUrl::resolve($track->thumbnail, 'images/art/aarti-thali.jpg'));
         }
         return $track;
     }
@@ -93,7 +93,7 @@ class ContentController extends Controller
             ->limit(12)
             ->get()
             ->each(function (Category $cat) {
-                $cat->setAttribute('thumbnail', ClientPortalController::mediaUrl($cat->thumbnail, 'images/art/aarti-thali.jpg'));
+                $cat->setAttribute('thumbnail', MediaUrl::resolve($cat->thumbnail, 'images/art/aarti-thali.jpg'));
             });
 
         $plans = \App\Models\Plan::where('is_active', true)->orderBy('display_order')->get();
@@ -113,7 +113,7 @@ class ContentController extends Controller
             'schedule_label' => $stream->schedule_label,
             'aarti_time' => $stream->aarti_time,
             'is_live' => $stream->isCurrentlyLive(),
-            'image' => ClientPortalController::mediaUrl($stream->thumbnail, 'images/art/ram-ayodhya.jpg'),
+            'image' => MediaUrl::resolve($stream->thumbnail, 'images/art/ram-ayodhya.jpg'),
             'tag' => $stream->isCurrentlyLive() ? 'LIVE NOW' : ($stream->schedule_label ?: 'Temple Darshan'),
         ])->values();
 
@@ -129,7 +129,7 @@ class ContentController extends Controller
                 'name' => $artist->name,
                 'title' => $artist->title ?: 'Devotional Artist',
                 'tracks_count' => $artist->audio_tracks_count . ' Tracks',
-                'image' => ClientPortalController::mediaUrl($artist->avatar, 'images/art/artist-male.jpg'),
+                'image' => MediaUrl::resolve($artist->avatar, 'images/art/artist-male.jpg'),
             ])->values();
 
         // Only advertise live tickers when backend live stream sessions are genuinely live
@@ -177,8 +177,8 @@ class ContentController extends Controller
         }
 
         $featuredSeries->each(function (Series $s) {
-            $s->setAttribute('thumbnail', ClientPortalController::mediaUrl($s->thumbnail, 'images/art/krishna-flute.jpg'));
-            $s->setAttribute('banner', ClientPortalController::mediaUrl($s->banner ?: $s->thumbnail, 'images/art/krishna-flute.jpg'));
+            $s->setAttribute('thumbnail', MediaUrl::resolve($s->thumbnail, 'images/art/krishna-flute.jpg'));
+            $s->setAttribute('banner', MediaUrl::resolve($s->banner ?: $s->thumbnail, 'images/art/krishna-flute.jpg'));
         });
         $trendingVideos->each(fn (Episode $ep) => $this->sanitizeEpisode($ep, $user));
         $popularAudio->each(fn (AudioTrack $tr) => $this->sanitizeAudioTrack($tr, $user));
@@ -217,7 +217,7 @@ class ContentController extends Controller
             ->map(function (Category $cat) {
                 $translatedName = $cat->translations->first()?->name ?: $cat->name;
                 $cat->setAttribute('name', $translatedName);
-                $cat->setAttribute('thumbnail', ClientPortalController::mediaUrl($cat->thumbnail, 'images/art/krishna-flute.jpg'));
+                $cat->setAttribute('thumbnail', MediaUrl::resolve($cat->thumbnail, 'images/art/krishna-flute.jpg'));
                 $cat->setAttribute('sort_order', (int) $cat->display_order);
                 return $cat;
             });
@@ -284,8 +284,8 @@ class ContentController extends Controller
                         'content_type' => 'audio',
                         'category_slug' => $t->category?->slug ?? 'bhajans',
                         'category_name' => $catName,
-                        'thumbnail' => ClientPortalController::mediaUrl($t->thumbnail, 'images/art/aarti-thali.jpg'),
-                        'media_url' => $canAccess ? ClientPortalController::mediaUrl($t->audio_url) : null,
+                        'thumbnail' => MediaUrl::resolve($t->thumbnail, 'images/art/aarti-thali.jpg'),
+                        'media_url' => $canAccess ? MediaUrl::resolve($t->audio_url) : null,
                         'duration_seconds' => (int) $t->duration_seconds,
                         'episodes_count' => null,
                         'is_new' => $t->created_at ? $t->created_at->gte($sevenDaysAgo) : false,
@@ -323,8 +323,8 @@ class ContentController extends Controller
                         'content_type' => $ep->media_type ?: 'video',
                         'category_slug' => $cat?->slug ?? 'videos',
                         'category_name' => $catName,
-                        'thumbnail' => ClientPortalController::mediaUrl($ep->thumbnail ?: $ep->series?->thumbnail, 'images/art/ram-ayodhya.jpg'),
-                        'media_url' => $canAccess ? ClientPortalController::mediaUrl($ep->video_url) : null,
+                        'thumbnail' => MediaUrl::resolve($ep->thumbnail ?: $ep->series?->thumbnail, 'images/art/ram-ayodhya.jpg'),
+                        'media_url' => $canAccess ? MediaUrl::resolve($ep->video_url) : null,
                         'duration_seconds' => (int) $ep->duration_seconds,
                         'episodes_count' => null,
                         'is_new' => $ep->created_at ? $ep->created_at->gte($sevenDaysAgo) : false,
@@ -356,7 +356,7 @@ class ContentController extends Controller
                         'content_type' => 'series',
                         'category_slug' => $cat?->slug ?? 'series',
                         'category_name' => $catName,
-                        'thumbnail' => ClientPortalController::mediaUrl($s->thumbnail, 'images/art/krishna-flute.jpg'),
+                        'thumbnail' => MediaUrl::resolve($s->thumbnail, 'images/art/krishna-flute.jpg'),
                         'media_url' => null,
                         'duration_seconds' => 0,
                         'episodes_count' => (int) $s->episodes_count,
@@ -467,8 +467,8 @@ class ContentController extends Controller
 
         $series = $query->latest()->paginate(15);
         $series->getCollection()->each(function (Series $s) {
-            $s->setAttribute('thumbnail', ClientPortalController::mediaUrl($s->thumbnail, 'images/art/krishna-flute.jpg'));
-            $s->setAttribute('banner', ClientPortalController::mediaUrl($s->banner ?: $s->thumbnail, 'images/art/krishna-flute.jpg'));
+            $s->setAttribute('thumbnail', MediaUrl::resolve($s->thumbnail, 'images/art/krishna-flute.jpg'));
+            $s->setAttribute('banner', MediaUrl::resolve($s->banner ?: $s->thumbnail, 'images/art/krishna-flute.jpg'));
         });
 
         return response()->json([
@@ -499,8 +499,8 @@ class ContentController extends Controller
             ->latest('id')
             ->get()
             ->each(function (Series $s) {
-                $s->setAttribute('thumbnail', ClientPortalController::mediaUrl($s->thumbnail, 'images/art/krishna-flute.jpg'));
-                $s->setAttribute('banner', ClientPortalController::mediaUrl($s->banner ?: $s->thumbnail, 'images/art/krishna-flute.jpg'));
+                $s->setAttribute('thumbnail', MediaUrl::resolve($s->thumbnail, 'images/art/krishna-flute.jpg'));
+                $s->setAttribute('banner', MediaUrl::resolve($s->banner ?: $s->thumbnail, 'images/art/krishna-flute.jpg'));
             })
             ->values();
 
@@ -530,8 +530,8 @@ class ContentController extends Controller
             ])
             ->findOrFail($id);
 
-        $series->setAttribute('thumbnail', ClientPortalController::mediaUrl($series->thumbnail, 'images/art/krishna-flute.jpg'));
-        $series->setAttribute('banner', ClientPortalController::mediaUrl($series->banner ?: $series->thumbnail, 'images/art/krishna-flute.jpg'));
+        $series->setAttribute('thumbnail', MediaUrl::resolve($series->thumbnail, 'images/art/krishna-flute.jpg'));
+        $series->setAttribute('banner', MediaUrl::resolve($series->banner ?: $series->thumbnail, 'images/art/krishna-flute.jpg'));
         $series->episodes->each(fn (Episode $ep) => $this->sanitizeEpisode($ep, $user));
         $series->seasons->each(fn ($season) => $season->episodes->each(fn (Episode $ep) => $this->sanitizeEpisode($ep, $user)));
 
@@ -627,7 +627,7 @@ class ContentController extends Controller
         $tracks->getCollection()->each(function (AudioTrack $tr) use ($user) {
             $this->sanitizeAudioTrack($tr, $user);
             if ($tr->album) {
-                $tr->album->setAttribute('thumbnail', ClientPortalController::mediaUrl($tr->album->thumbnail, 'images/art/aarti-thali.jpg'));
+                $tr->album->setAttribute('thumbnail', MediaUrl::resolve($tr->album->thumbnail, 'images/art/aarti-thali.jpg'));
             }
         });
 
@@ -663,7 +663,7 @@ class ContentController extends Controller
             ->each(function (AudioTrack $tr) use ($user) {
                 $this->sanitizeAudioTrack($tr, $user);
                 if ($tr->album) {
-                    $tr->album->setAttribute('thumbnail', ClientPortalController::mediaUrl($tr->album->thumbnail, 'images/art/aarti-thali.jpg'));
+                    $tr->album->setAttribute('thumbnail', MediaUrl::resolve($tr->album->thumbnail, 'images/art/aarti-thali.jpg'));
                 }
             })
             ->values();
@@ -746,8 +746,12 @@ class ContentController extends Controller
      */
     public function cmsPage(string $slug): JsonResponse
     {
-        $page = CmsPage::where('slug', $slug)->where('is_published', true)->firstOrFail();
-        return response()->json(['success' => true, 'data' => $page]);
+        $page = CmsPage::published()->where('slug', $slug)->firstOrFail();
+
+        return response()->json([
+            'success' => true,
+            'data' => $page->toApiArray(true),
+        ]);
     }
 
     /**
@@ -832,7 +836,7 @@ class ContentController extends Controller
                 'start_time' => substr($sub->start_time, 0, 5),
                 'end_time' => substr($sub->end_time, 0, 5),
                 'time_label' => $sub->timeLabel(),
-                'thumbnail' => ClientPortalController::mediaUrl($sub->thumbnail ?: $stream->thumbnail, 'images/art/ram-ayodhya.jpg'),
+                'thumbnail' => MediaUrl::resolve($sub->thumbnail ?: $stream->thumbnail, 'images/art/ram-ayodhya.jpg'),
                 'stream_url' => $effectiveUrl,
                 'youtube_embed_url' => $this->extractYoutubeEmbedUrl($effectiveUrl),
                 'is_live' => $isLive,
@@ -856,7 +860,7 @@ class ContentController extends Controller
             'title' => $stream->title,
             'location' => $stream->location,
             'description' => $stream->description,
-            'thumbnail' => ClientPortalController::mediaUrl($stream->thumbnail, 'images/art/ram-ayodhya.jpg'),
+            'thumbnail' => MediaUrl::resolve($stream->thumbnail, 'images/art/ram-ayodhya.jpg'),
             'stream_url' => $effectiveUrl,
             'youtube_embed_url' => $this->extractYoutubeEmbedUrl($effectiveUrl),
             'schedule_label' => $stream->schedule_label,
@@ -915,7 +919,7 @@ class ContentController extends Controller
             'name' => $artist->name,
             'title' => $artist->title ?: 'Devotional Artist',
             'bio' => $artist->bio,
-            'image' => ClientPortalController::mediaUrl($artist->avatar, 'images/art/artist-male.jpg'),
+            'image' => MediaUrl::resolve($artist->avatar, 'images/art/artist-male.jpg'),
             'tracks_count' => (int) ($artist->audio_tracks_count ?? 0),
             'albums_count' => (int) ($artist->audio_albums_count ?? 0),
             'series_count' => (int) ($artist->series_count ?? 0),
@@ -960,12 +964,12 @@ class ContentController extends Controller
         $albums = $artist->audioAlbums()
             ->withCount('tracks')
             ->get()
-            ->each(fn ($al) => $al->setAttribute('thumbnail', ClientPortalController::mediaUrl($al->thumbnail, 'images/art/krishna-flute.jpg')));
+            ->each(fn ($al) => $al->setAttribute('thumbnail', MediaUrl::resolve($al->thumbnail, 'images/art/krishna-flute.jpg')));
 
         $series = $artist->series()
             ->withCount(['episodes' => fn ($q) => $q->where('status', 'published')])
             ->get()
-            ->each(fn (Series $s) => $s->setAttribute('thumbnail', ClientPortalController::mediaUrl($s->thumbnail, 'images/art/krishna-flute.jpg')));
+            ->each(fn (Series $s) => $s->setAttribute('thumbnail', MediaUrl::resolve($s->thumbnail, 'images/art/krishna-flute.jpg')));
 
         return response()->json([
             'success' => true,
@@ -976,7 +980,7 @@ class ContentController extends Controller
                     'name' => $artist->name,
                     'title' => $artist->title ?: 'Devotional Artist',
                     'bio' => $artist->bio,
-                    'image' => ClientPortalController::mediaUrl($artist->avatar, 'images/art/artist-male.jpg'),
+                    'image' => MediaUrl::resolve($artist->avatar, 'images/art/artist-male.jpg'),
                     'tracks_count' => (int) ($artist->audio_tracks_count ?? 0),
                     'albums_count' => (int) ($artist->audio_albums_count ?? 0),
                     'series_count' => (int) ($artist->series_count ?? 0),
@@ -1010,7 +1014,7 @@ class ContentController extends Controller
                 'title' => $pl->title,
                 'slug' => $pl->slug,
                 'description' => $pl->description,
-                'thumbnail' => ClientPortalController::mediaUrl($pl->cover_image, 'images/art/vedic-meditation.jpg'),
+                'thumbnail' => MediaUrl::resolve($pl->cover_image, 'images/art/vedic-meditation.jpg'),
                 'tracks_count' => $pl->tracks->count(),
                 'total_duration_seconds' => (int) $pl->tracks->sum('duration_seconds'),
                 'is_premium' => $pl->tracks->contains('is_premium', true),
@@ -1040,7 +1044,7 @@ class ContentController extends Controller
             return [
                 'id' => $tr->id,
                 'title' => $tr->title,
-                'thumbnail' => ClientPortalController::mediaUrl($tr->thumbnail, 'images/art/aarti-thali.jpg'),
+                'thumbnail' => MediaUrl::resolve($tr->thumbnail, 'images/art/aarti-thali.jpg'),
                 'audio_url' => $tr->audio_url,
                 'duration_seconds' => (int) $tr->duration_seconds,
                 'artist_narrator' => $tr->artist_narrator ?: 'Aasthavani',
@@ -1056,7 +1060,7 @@ class ContentController extends Controller
                     'id' => $playlist->id,
                     'title' => $playlist->title,
                     'description' => $playlist->description,
-                    'thumbnail' => ClientPortalController::mediaUrl($playlist->cover_image, 'images/art/vedic-meditation.jpg'),
+                    'thumbnail' => MediaUrl::resolve($playlist->cover_image, 'images/art/vedic-meditation.jpg'),
                     'is_premium' => $tracks->contains('is_premium', true),
                 ],
                 'tracks' => $tracks,

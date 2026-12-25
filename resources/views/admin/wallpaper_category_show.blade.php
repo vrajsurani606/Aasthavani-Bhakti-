@@ -12,7 +12,7 @@
             </a>
             <div style="width: 60px; height: 60px; border-radius: 12px; overflow: hidden; background: var(--bg-subtle); border: 1px solid var(--border-subtle); flex-shrink: 0;">
                 @if($category->icon_url)
-                    <img src="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl($category->icon_url) }}"
+                    <img src="{{ \App\Support\MediaUrl::resolve($category->icon_url) }}"
                          alt="{{ $category->name_en }}"
                          style="width: 100%; height: 100%; object-fit: cover; display: block;">
                 @else
@@ -60,15 +60,15 @@
                 <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow-sm);">
                     <div style="position: relative; aspect-ratio: 3/4; background: var(--bg-subtle); overflow: hidden;">
                         @if($w->media_type === 'video' && $w->video_url)
-                            <video src="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl($w->video_url) }}"
-                                   poster="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl($w->thumbnail_url) }}"
+                            <video src="{{ \App\Support\MediaUrl::resolve($w->video_url) }}"
+                                   poster="{{ \App\Support\MediaUrl::resolve($w->thumbnail_url) }}"
                                    muted loop playsinline preload="metadata"
                                    style="width: 100%; height: 100%; object-fit: cover; display: block;"></video>
                             <span class="status-pill status-info" style="position: absolute; top: 0.5rem; left: 0.5rem;">
                                 <i class="fa-solid fa-video"></i> Live
                             </span>
                         @else
-                            <img src="{{ \App\Http\Controllers\Client\ClientPortalController::mediaUrl($w->thumbnail_url ?: $w->full_image_url) }}"
+                            <img src="{{ \App\Support\MediaUrl::resolve($w->thumbnail_url ?: $w->full_image_url) }}"
                                  alt="{{ $w->title_en }}"
                                  style="width: 100%; height: 100%; object-fit: cover; display: block;">
                             <span class="status-pill" style="position: absolute; top: 0.5rem; left: 0.5rem; background: rgba(15,23,42,0.78); color: #fff;">
